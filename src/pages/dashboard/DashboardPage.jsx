@@ -154,7 +154,7 @@ function WorkloadPanel({ team }) {
               <div key={asset.asset_id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/55 px-3 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-white">{asset.name}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-600">{asset.asset_code} · {humanize(asset.condition)}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-600">{asset.asset_code} / {humanize(asset.status)}</p>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-slate-300">{asset.open_assignment_count} open</span>
               </div>
