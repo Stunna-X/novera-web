@@ -57,7 +57,7 @@ export default function TeamsPage() {
   const pageSize = 20;
   const canRead = hasPermission("workforce.read");
   const canCreate = hasPermission("workforce.create");
-  const canReadDashboard = hasPermission("work_orders.read");
+  const canReadDashboard = hasPermission("dashboard.read");
 
   useEffect(() => setPage(1), [
     deferredSearch,
@@ -157,7 +157,7 @@ export default function TeamsPage() {
           icon={UserRoundCheck}
           label="Available now"
           value={dashboardLoading ? "—" : dashboard?.available_workforce_count ?? "—"}
-          note={canReadDashboard ? "Ready for assignment" : "Dashboard access required"}
+          note={canReadDashboard ? "Active profiles without open assignments" : "Dashboard access required"}
         />
       </section>
 

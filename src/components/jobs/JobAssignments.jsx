@@ -1,4 +1,4 @@
-import { Plus, Trash2, Users, Wrench } from "lucide-react";
+import { Plus, Save, Trash2, Users, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import Alert from "../ui/Alert";
@@ -9,35 +9,81 @@ import {
   assignWorkforceMember,
   removeAsset,
   removeWorkforceMember,
+  updateWorkforceAssignment,
 } from "../../services/job-service";
 import { listAssets, listWorkforce } from "../../services/organization-service";
 import { getApiErrorMessage } from "../../utils/api-errors";
+import { humanizeTeamValue, teamMemberName } from "../../utils/team-utils";
 import { truncateId } from "../../utils/job-utils";
 
-function AssignmentList({ items, ids, type, onRemove, busy, editable }) {
+const RESPONSIBILITIES = [
+  { value: "driller", label: "Driller" },
+  { value: "assistant_driller", label: "Assistant driller" },
+  { value: "site_supervisor", label: "Site supervisor" },
+  { value: "pump_technician", label: "Pump technician" },
+  { value: "electrician", label: "Electrician" },
+  { value: "driver", label: "Driver" },
+  { value: "helper", label: "Field assistant" },
+];
+
+const CUSTOM_RESPONSIBILITY = "__custom__";
+
+function responsibilityPayload(choice, customValue) {
+  if (choice === CUSTOM_RESPONSIBILITY) {
+    const customResponsibility = customValue.trim();
+
+    return customResponsibility
+      ? { custom_responsibility: customResponsibility }
+      : {};
+  }
+
+  return choice ? { responsibility: choice } : {};
+}
+
+function responsibilityLabel(assignment) {
+  if (assignment?.custom_responsibility) {
+    return assignment.custom_responsibility;
+  }
+
+  if (assignment?.responsibility) {
+    return humanizeTeamValue(assignment.responsibility);
+  }
+
+  return "No responsibility specified";
+}
+
+function AssignmentList({ items, ids, onRemove, busy, editable }) {
   const itemById = new Map(items.map((item) => [item.id, item]));
 
   if (!ids?.length) {
-    return <p className="rounded-xl border border-dashed border-slate-800 px-4 py-5 text-center text-xs text-slate-600">No {type} assigned.</p>;
+    return (
+      <p className="rounded-xl border border-dashed border-slate-800 px-4 py-5 text-center text-xs text-slate-600">
+        No assets assigned.
+      </p>
+    );
   }
 
   return (
     <div className="space-y-2">
       {ids.map((id) => {
         const item = itemById.get(id);
-        const label = type === "workforce"
-          ? item ? `${item.first_name} ${item.last_name}` : truncateId(id)
-          : item?.name || truncateId(id);
-        const note = type === "workforce"
-          ? item?.job_title || item?.role_name || "Team member"
-          : item ? `${item.asset_code} · ${item.asset_type}` : "Asset";
+        const label = item?.name || truncateId(id);
+        const note = item
+          ? `${item.asset_code} · ${item.asset_type}`
+          : "Asset";
 
         return (
-          <div key={id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/35 p-3">
+          <div
+            key={id}
+            className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/35 p-3"
+          >
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-200">{label}</p>
+              <p className="truncate text-sm font-semibold text-slate-200">
+                {label}
+              </p>
               <p className="mt-1 truncate text-xs text-slate-600">{note}</p>
             </div>
+
             {editable && (
               <button
                 type="button"
@@ -67,37 +113,55 @@ export default function JobAssignments({
   const [workforce, setWorkforce] = useState([]);
   const [assets, setAssets] = useState([]);
   const [workforceId, setWorkforceId] = useState("");
+  const [responsibilityChoice, setResponsibilityChoice] = useState("");
+  const [customResponsibility, setCustomResponsibility] = useState("");
   const [assetId, setAssetId] = useState("");
+  const [editingWorkforceId, setEditingWorkforceId] = useState("");
+  const [editResponsibilityChoice, setEditResponsibilityChoice] = useState("");
+  const [editCustomResponsibility, setEditCustomResponsibility] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-
     const requests = [];
 
     if (canReadWorkforce || canAssign) {
       requests.push(
-        listWorkforce(organizationId, { limit: 200, include_inactive: false })
-          .then((payload) => {
-            if (active) setWorkforce(Array.isArray(payload?.items) ? payload.items : []);
-          }),
+        listWorkforce(organizationId, {
+          limit: 200,
+          include_inactive: false,
+        }).then((payload) => {
+          if (active) {
+            setWorkforce(Array.isArray(payload?.items) ? payload.items : []);
+          }
+        }),
       );
     }
 
     if (canReadAssets || canAssign) {
       requests.push(
-        listAssets(organizationId, { limit: 200, include_inactive: false })
-          .then((payload) => {
-            if (active) setAssets(Array.isArray(payload?.items) ? payload.items : []);
-          }),
+        listAssets(organizationId, {
+          limit: 200,
+          include_inactive: false,
+        }).then((payload) => {
+          if (active) {
+            setAssets(Array.isArray(payload?.items) ? payload.items : []);
+          }
+        }),
       );
     }
 
     Promise.allSettled(requests).then((results) => {
       const rejected = results.find((result) => result.status === "rejected");
+
       if (active && rejected) {
-        setError(getApiErrorMessage(rejected.reason, "Unable to load some assignment resources."));
+        setError(
+          getApiErrorMessage(
+            rejected.reason,
+            "Unable to load some assignment resources.",
+          ),
+        );
       }
     });
 
@@ -107,103 +171,396 @@ export default function JobAssignments({
   }, [canAssign, canReadAssets, canReadWorkforce, organizationId]);
 
   const availableWorkforce = useMemo(
-    () => workforce.filter((item) => !job.workforce_profile_ids?.includes(item.id)),
+    () =>
+      workforce.filter(
+        (item) => !job.workforce_profile_ids?.includes(item.id),
+      ),
     [job.workforce_profile_ids, workforce],
   );
+
   const availableAssets = useMemo(
     () => assets.filter((item) => !job.asset_ids?.includes(item.id)),
     [assets, job.asset_ids],
   );
 
+  const workforceAssignments = useMemo(() => {
+    const assignments = job.workforce_assignments || [];
+    const assignmentById = new Map(
+      assignments.map((assignment) => [
+        assignment.workforce_profile_id,
+        assignment,
+      ]),
+    );
+
+    return (job.workforce_profile_ids || []).map((id) => ({
+      workforceProfileId: id,
+      assignment: assignmentById.get(id) || null,
+    }));
+  }, [job.workforce_assignments, job.workforce_profile_ids]);
+
   async function run(key, operation) {
     setBusy(key);
     setError("");
+
     try {
       await operation();
       await onChanged();
     } catch (requestError) {
-      setError(getApiErrorMessage(requestError, "Unable to update assignments."));
+      setError(
+        getApiErrorMessage(requestError, "Unable to update assignments."),
+      );
     } finally {
       setBusy("");
     }
   }
 
+  function startEditing(assignment) {
+    const current = assignment.assignment;
+
+    setEditingWorkforceId(assignment.workforceProfileId);
+    setEditResponsibilityChoice(
+      current?.custom_responsibility
+        ? CUSTOM_RESPONSIBILITY
+        : current?.responsibility || "",
+    );
+    setEditCustomResponsibility(current?.custom_responsibility || "");
+  }
+
+  function cancelEditing() {
+    setEditingWorkforceId("");
+    setEditResponsibilityChoice("");
+    setEditCustomResponsibility("");
+  }
+
+  function saveNewWorkforceAssignment() {
+    const payload = responsibilityPayload(
+      responsibilityChoice,
+      customResponsibility,
+    );
+
+    if (
+      responsibilityChoice === CUSTOM_RESPONSIBILITY &&
+      !customResponsibility.trim()
+    ) {
+      setError("Enter the custom responsibility before assigning.");
+      return;
+    }
+
+    run(`workforce-add-${workforceId}`, async () => {
+      await assignWorkforceMember(
+        organizationId,
+        job.id,
+        workforceId,
+        payload,
+      );
+
+      setWorkforceId("");
+      setResponsibilityChoice("");
+      setCustomResponsibility("");
+    });
+  }
+
+  function saveWorkforceAssignment(profileId) {
+    const payload = responsibilityPayload(
+      editResponsibilityChoice,
+      editCustomResponsibility,
+    );
+
+    if (
+      editResponsibilityChoice === CUSTOM_RESPONSIBILITY &&
+      !editCustomResponsibility.trim()
+    ) {
+      setError("Enter the custom responsibility before saving.");
+      return;
+    }
+
+    run(`workforce-update-${profileId}`, async () => {
+      await updateWorkforceAssignment(
+        organizationId,
+        job.id,
+        profileId,
+        payload,
+      );
+
+      cancelEditing();
+    });
+  }
+
   return (
     <section className="rounded-3xl border border-slate-800 bg-slate-900/55">
       <div className="border-b border-slate-800 px-5 py-5 sm:px-6">
-        <h2 className="text-base font-semibold text-white">Field assignments</h2>
-        <p className="mt-1 text-xs text-slate-500">Workforce and operational assets allocated to this job.</p>
+        <h2 className="text-base font-semibold text-white">
+          Field assignments
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Workforce and operational assets allocated to this job.
+        </p>
       </div>
+
       <div className="space-y-6 p-5 sm:p-6">
         {error && <Alert variant="error">{error}</Alert>}
 
         <div>
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-            <Users className="h-4 w-4 text-emerald-300" /> Workforce
+            <Users className="h-4 w-4 text-emerald-300" />
+            Workforce
           </div>
+
           {canAssign && (
-            <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto]">
-              <SelectField label="Assign team member" value={workforceId} onChange={(event) => setWorkforceId(event.target.value)}>
-                <option value="">Choose available member</option>
-                {availableWorkforce.map((member) => (
-                  <option key={member.id} value={member.id}>{member.first_name} {member.last_name} · {member.job_title || member.role_name}</option>
-                ))}
-              </SelectField>
-              <Button
-                className="self-end"
-                disabled={!workforceId}
-                loading={busy === `workforce-add-${workforceId}`}
-                onClick={() => run(`workforce-add-${workforceId}`, async () => {
-                  await assignWorkforceMember(organizationId, job.id, workforceId);
-                  setWorkforceId("");
-                })}
-              >
-                <Plus className="h-4 w-4" /> Assign
-              </Button>
+            <div className="mb-4 space-y-3 rounded-xl border border-slate-800 bg-slate-950/35 p-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SelectField
+                  label="Assign employee"
+                  value={workforceId}
+                  onChange={(event) => setWorkforceId(event.target.value)}
+                >
+                  <option value="">Choose an employee</option>
+                  {availableWorkforce.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {teamMemberName(member)}
+                      {member.job_title ? ` · ${member.job_title}` : ""}
+                    </option>
+                  ))}
+                </SelectField>
+
+                <SelectField
+                  label="Job responsibility (optional)"
+                  value={responsibilityChoice}
+                  onChange={(event) =>
+                    setResponsibilityChoice(event.target.value)
+                  }
+                >
+                  <option value="">No specific responsibility</option>
+                  {RESPONSIBILITIES.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                  <option value={CUSTOM_RESPONSIBILITY}>
+                    Custom responsibility
+                  </option>
+                </SelectField>
+              </div>
+
+              {responsibilityChoice === CUSTOM_RESPONSIBILITY && (
+                <label className="block">
+                  <span className="mb-2 block text-sm font-medium text-slate-200">
+                    Custom responsibility
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={customResponsibility}
+                    onChange={(event) =>
+                      setCustomResponsibility(event.target.value)
+                    }
+                    placeholder="e.g. Borehole Site Supervisor"
+                    className="h-12 w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-400/70 focus:ring-4 focus:ring-emerald-400/10"
+                  />
+                </label>
+              )}
+
+              <div className="flex justify-end">
+                <Button
+                  disabled={!workforceId}
+                  loading={busy === `workforce-add-${workforceId}`}
+                  onClick={saveNewWorkforceAssignment}
+                >
+                  <Plus className="h-4 w-4" />
+                  Assign employee
+                </Button>
+              </div>
             </div>
           )}
-          <AssignmentList
-            items={workforce}
-            ids={job.workforce_profile_ids || []}
-            type="workforce"
-            busy={busy.replace("workforce-remove-", "")}
-            editable={canAssign}
-            onRemove={(id) => run(`workforce-remove-${id}`, () => removeWorkforceMember(organizationId, job.id, id))}
-          />
+
+          <div className="space-y-2">
+            {workforceAssignments.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-800 px-4 py-5 text-center text-xs text-slate-600">
+                No employees assigned.
+              </p>
+            ) : (
+              workforceAssignments.map((entry) => {
+                const profileId = entry.workforceProfileId;
+                const member = workforce.find((item) => item.id === profileId);
+                const label = member
+                  ? teamMemberName(member)
+                  : truncateId(profileId);
+                const isEditing = editingWorkforceId === profileId;
+                const isBusy =
+                  busy === `workforce-update-${profileId}` ||
+                  busy === `workforce-remove-${profileId}`;
+
+                return (
+                  <div
+                    key={profileId}
+                    className="rounded-xl border border-slate-800 bg-slate-950/35 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-200">
+                          {label}
+                        </p>
+                        <p className="mt-1 truncate text-xs text-slate-500">
+                          {member?.job_title || "Employee"}
+                        </p>
+                        {!isEditing && (
+                          <p className="mt-2 text-xs text-emerald-300">
+                            {responsibilityLabel(entry.assignment)}
+                          </p>
+                        )}
+                      </div>
+
+                      {canAssign && !isEditing && (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={() => startEditing(entry)}
+                          >
+                            Edit role
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              run(
+                                `workforce-remove-${profileId}`,
+                                () =>
+                                  removeWorkforceMember(
+                                    organizationId,
+                                    job.id,
+                                    profileId,
+                                  ),
+                              )
+                            }
+                            disabled={isBusy}
+                            className="grid h-9 w-9 place-items-center rounded-xl text-slate-500 transition hover:bg-rose-400/10 hover:text-rose-300 disabled:opacity-50"
+                            aria-label={`Remove ${label}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isEditing && (
+                      <div className="mt-4 space-y-3 border-t border-slate-800 pt-4">
+                        <SelectField
+                          label="Job responsibility"
+                          value={editResponsibilityChoice}
+                          onChange={(event) =>
+                            setEditResponsibilityChoice(event.target.value)
+                          }
+                        >
+                          <option value="">No specific responsibility</option>
+                          {RESPONSIBILITIES.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                          <option value={CUSTOM_RESPONSIBILITY}>
+                            Custom responsibility
+                          </option>
+                        </SelectField>
+
+                        {editResponsibilityChoice ===
+                          CUSTOM_RESPONSIBILITY && (
+                          <label className="block">
+                            <span className="mb-2 block text-sm font-medium text-slate-200">
+                              Custom responsibility
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={120}
+                              value={editCustomResponsibility}
+                              onChange={(event) =>
+                                setEditCustomResponsibility(event.target.value)
+                              }
+                              placeholder="Enter responsibility"
+                              className="h-12 w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-400/70 focus:ring-4 focus:ring-emerald-400/10"
+                            />
+                          </label>
+                        )}
+
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isBusy}
+                            onClick={cancelEditing}
+                          >
+                            <X className="h-4 w-4" />
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            loading={busy === `workforce-update-${profileId}`}
+                            onClick={() =>
+                              saveWorkforceAssignment(profileId)
+                            }
+                          >
+                            <Save className="h-4 w-4" />
+                            Save role
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
 
         <div>
           <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-            <Wrench className="h-4 w-4 text-emerald-300" /> Equipment and assets
+            <Wrench className="h-4 w-4 text-emerald-300" />
+            Equipment and assets
           </div>
+
           {canAssign && (
             <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto]">
-              <SelectField label="Assign asset" value={assetId} onChange={(event) => setAssetId(event.target.value)}>
+              <SelectField
+                label="Assign asset"
+                value={assetId}
+                onChange={(event) => setAssetId(event.target.value)}
+              >
                 <option value="">Choose available asset</option>
                 {availableAssets.map((asset) => (
-                  <option key={asset.id} value={asset.id}>{asset.name} · {asset.asset_code} · {asset.status}</option>
+                  <option key={asset.id} value={asset.id}>
+                    {asset.name} · {asset.asset_code} · {asset.status}
+                  </option>
                 ))}
               </SelectField>
+
               <Button
                 className="self-end"
                 disabled={!assetId}
                 loading={busy === `asset-add-${assetId}`}
-                onClick={() => run(`asset-add-${assetId}`, async () => {
-                  await assignAsset(organizationId, job.id, assetId);
-                  setAssetId("");
-                })}
+                onClick={() =>
+                  run(`asset-add-${assetId}`, async () => {
+                    await assignAsset(organizationId, job.id, assetId);
+                    setAssetId("");
+                  })
+                }
               >
-                <Plus className="h-4 w-4" /> Assign
+                <Plus className="h-4 w-4" />
+                Assign
               </Button>
             </div>
           )}
+
           <AssignmentList
             items={assets}
             ids={job.asset_ids || []}
-            type="asset"
             busy={busy.replace("asset-remove-", "")}
             editable={canAssign}
-            onRemove={(id) => run(`asset-remove-${id}`, () => removeAsset(organizationId, job.id, id))}
+            onRemove={(id) =>
+              run(
+                `asset-remove-${id}`,
+                () => removeAsset(organizationId, job.id, id),
+              )
+            }
           />
         </div>
       </div>

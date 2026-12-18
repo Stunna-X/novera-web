@@ -1,6 +1,6 @@
 import { useContext } from "react";
 
-import { WorkspaceContext } from "../contexts/WorkspaceContext";
+import WorkspaceContext from "../contexts/WorkspaceContextValue";
 
 export default function useWorkspace() {
   const context = useContext(WorkspaceContext);

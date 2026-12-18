@@ -17,7 +17,7 @@ export default function Hero() {
           className="relative mx-auto max-w-5xl text-center"
         >
           <div className="mb-6 inline-flex rounded-full border border-blue-500/30 bg-blue-500/10 px-4 py-2 text-sm text-blue-400">
-            Built for African Field Service Businesses 🌍
+            Built for Modern Field Service Businesses 🌍
           </div>
 
           <h1 className="text-5xl font-extrabold leading-tight text-white md:text-7xl">

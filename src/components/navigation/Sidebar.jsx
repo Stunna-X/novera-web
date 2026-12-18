@@ -4,7 +4,6 @@ import {
   Gauge,
   Settings,
   Users,
-  Warehouse,
   Wrench,
   X,
 } from "lucide-react";
@@ -20,7 +19,6 @@ const navigation = [
   { label: "Customers", to: "/customers", icon: Users },
   { label: "Teams", to: "/teams", icon: Boxes },
   { label: "Equipment", to: "/equipment", icon: Wrench },
-  { label: "Inventory", to: "/inventory", icon: Warehouse },
 ];
 
 export default function Sidebar({ open, onClose }) {

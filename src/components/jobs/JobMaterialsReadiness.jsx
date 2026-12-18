@@ -1,69 +1,46 @@
+﻿import { useCallback, useEffect, useState } from "react";
 import {
-  AlertTriangle,
   Boxes,
-  CheckCircle2,
-  CirclePlus,
+  History,
   Pencil,
+  Plus,
   RefreshCw,
-  ShoppingCart,
+  RotateCcw,
   Trash2,
-  XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
 
 import {
-  createJobMaterial,
-  listJobMaterials,
-  removeJobMaterial,
-  requestMissingJobMaterials,
-  updateJobMaterial,
-} from "../../services/job-material-service";
-import { listInventoryItems } from "../../services/inventory-service";
+  createJobSiteMaterial,
+  deactivateJobSiteMaterial,
+  listJobSiteMaterials,
+  reactivateJobSiteMaterial,
+  recordJobSiteMaterialMovement,
+  updateJobSiteMaterial,
+} from "../../services/job-site-material-service";
 import { getApiErrorMessage } from "../../utils/api-errors";
-import { formatCurrency } from "../../utils/currency";
-import {
-  formatQuantity,
-  getListItems,
-} from "../../utils/inventory-utils";
+import { formatQuantity } from "../../utils/quantity-utils";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import JobMaterialDialog from "./JobMaterialDialog";
+import JobSiteMaterialMovementDialog from "./JobSiteMaterialMovementDialog";
 
-const STATUS_STYLES = {
-  available: {
-    label: "Available",
-    icon: CheckCircle2,
-    badge:
-      "border-emerald-400/20 bg-emerald-400/10 text-emerald-200",
-    bar: "bg-emerald-400",
-  },
-  partial: {
-    label: "Partial",
-    icon: AlertTriangle,
-    badge:
-      "border-amber-400/20 bg-amber-400/10 text-amber-200",
-    bar: "bg-amber-400",
-  },
-  missing: {
-    label: "Missing",
-    icon: XCircle,
-    badge:
-      "border-rose-400/20 bg-rose-400/10 text-rose-200",
-    bar: "bg-rose-400",
-  },
+const EMPTY_MATERIALS = [];
+
+const MOVEMENT_LABELS = {
+  received: "Received",
+  used: "Used",
+  damaged: "Damaged / wasted",
+  returned: "Returned",
 };
 
 function SummaryCard({ label, value, detail }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-600">
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
         {label}
       </p>
-      <p className="mt-2 text-xl font-semibold text-white">
-        {value}
-      </p>
+      <p className="mt-2 text-xl font-semibold text-white">{value}</p>
       <p className="mt-1 text-xs text-slate-500">{detail}</p>
     </div>
   );
@@ -72,7 +49,7 @@ function SummaryCard({ label, value, detail }) {
 function QuantityCell({ label, value, unit, emphasis = false }) {
   return (
     <div>
-      <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+      <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
         {label}
       </dt>
       <dd
@@ -86,29 +63,39 @@ function QuantityCell({ label, value, unit, emphasis = false }) {
   );
 }
 
+function formatMovementDate(value) {
+  if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return date.toLocaleString();
+}
+
 export default function JobMaterialsReadiness({
   organizationId,
   job,
   canManage,
-  canRequestPurchase,
-  currency,
   onChanged,
 }) {
-  const [payload, setPayload] = useState(null);
-  const [inventoryItems, setInventoryItems] = useState([]);
+  const [materials, setMaterials] = useState(EMPTY_MATERIALS);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
-  const [dialog, setDialog] = useState({
+
+  const [materialDialog, setMaterialDialog] = useState({
     open: false,
     material: null,
   });
-  const [removeTarget, setRemoveTarget] = useState(null);
-  const [removing, setRemoving] = useState(false);
-  const [requestingPurchase, setRequestingPurchase] =
-    useState(false);
-  const [purchaseRequest, setPurchaseRequest] = useState(null);
-  const [actionError, setActionError] = useState("");
+  const [movementDialog, setMovementDialog] = useState({
+    open: false,
+    material: null,
+  });
+  const [deactivateTarget, setDeactivateTarget] = useState(null);
+  const [deactivating, setDeactivating] = useState(false);
+  const [reactivatingId, setReactivatingId] = useState(null);
 
   const mutable =
     job.is_active &&
@@ -121,39 +108,13 @@ export default function JobMaterialsReadiness({
     setLoadError(null);
 
     try {
-      const [materialsPayload, itemsPayload] =
-        await Promise.all([
-          listJobMaterials(
-            organizationId,
-            job.id,
-            {
-              skip: 0,
-              limit: 200,
-              include_inactive_work_order: true,
-            },
-          ),
-          listInventoryItems(
-            organizationId,
-            {
-              skip: 0,
-              limit: 200,
-              include_inactive: false,
-            },
-          ),
-        ]);
-
-      const catalogueItems = getListItems(itemsPayload);
-      const linkedItems = (materialsPayload?.items || [])
-        .map((material) => material.item)
-        .filter(Boolean);
-      const itemsById = new Map(
-        [...catalogueItems, ...linkedItems].map(
-          (item) => [item.id, item],
-        ),
+      const response = await listJobSiteMaterials(
+        organizationId,
+        job.id,
+        { include_inactive: true },
       );
 
-      setPayload(materialsPayload);
-      setInventoryItems([...itemsById.values()]);
+      setMaterials(response?.items || EMPTY_MATERIALS);
     } catch (requestError) {
       setLoadError(requestError);
     } finally {
@@ -165,34 +126,6 @@ export default function JobMaterialsReadiness({
     load();
   }, [load]);
 
-  useEffect(() => {
-    setPurchaseRequest(null);
-  }, [job.id]);
-
-  const materials = payload?.items || [];
-
-  const existingItemIds = useMemo(
-    () =>
-      new Set(
-        materials.map(
-          (material) => material.inventory_item_id,
-        ),
-      ),
-    [materials],
-  );
-
-  const shortageLines =
-    Number(payload?.partial_lines || 0) +
-    Number(payload?.missing_lines || 0);
-
-  const zeroCostLines = materials.filter(
-    (material) =>
-      Number(material.estimated_unit_cost || 0) <= 0,
-  ).length;
-
-  const purchaseRequestIsDraft =
-    purchaseRequest?.requisition?.status === "draft";
-
   async function finishMutation(message) {
     setNotice(message);
     setActionError("");
@@ -201,89 +134,97 @@ export default function JobMaterialsReadiness({
   }
 
   async function handleSave(formPayload) {
-    if (dialog.material) {
-      await updateJobMaterial(
+    if (materialDialog.material) {
+      await updateJobSiteMaterial(
         organizationId,
         job.id,
-        dialog.material.id,
+        materialDialog.material.id,
         formPayload,
       );
-      await finishMutation("Material requirement updated.");
+      await finishMutation("Job material updated.");
       return;
     }
 
-    await createJobMaterial(
+    await createJobSiteMaterial(
       organizationId,
       job.id,
       formPayload,
     );
-    await finishMutation("Material requirement added.");
+    await finishMutation("Job material added.");
   }
 
-  async function handleRequestMissing() {
-    setRequestingPurchase(true);
+  async function handleMovement(formPayload) {
+    await recordJobSiteMaterialMovement(
+      organizationId,
+      job.id,
+      movementDialog.material.id,
+      formPayload,
+    );
+
+    await finishMutation("Material movement recorded.");
+  }
+
+  async function handleDeactivate() {
+    if (!deactivateTarget) return;
+
+    setDeactivating(true);
     setActionError("");
-    setNotice("");
 
     try {
-      const response = await requestMissingJobMaterials(
+      await deactivateJobSiteMaterial(
         organizationId,
         job.id,
+        deactivateTarget.id,
       );
 
-      setPurchaseRequest(response);
-
-      const requisitionNumber =
-        response?.requisition?.requisition_number ||
-        "the purchase request";
-
-      setNotice(
-        response?.created
-          ? `${requisitionNumber} was created as a draft purchase request.`
-          : response?.requisition?.status === "draft"
-            ? `${requisitionNumber} was refreshed with current shortages and catalogue costs.`
-            : `${requisitionNumber} is already open and was reused.`,
-      );
-
-      await load();
-      await onChanged?.();
+      setDeactivateTarget(null);
+      await finishMutation("Material deactivated. Its history has been retained.");
     } catch (requestError) {
       setActionError(
         getApiErrorMessage(
           requestError,
-          "The missing materials could not be requested.",
+          "The material could not be deactivated.",
         ),
       );
     } finally {
-      setRequestingPurchase(false);
+      setDeactivating(false);
     }
   }
 
-  async function handleRemove() {
-    if (!removeTarget) return;
-
-    setRemoving(true);
+  async function handleReactivate(material) {
+    setReactivatingId(material.id);
     setActionError("");
 
     try {
-      await removeJobMaterial(
+      await reactivateJobSiteMaterial(
         organizationId,
         job.id,
-        removeTarget.id,
+        material.id,
       );
-      setRemoveTarget(null);
-      await finishMutation("Material requirement removed.");
+
+      await finishMutation("Material reactivated.");
     } catch (requestError) {
       setActionError(
         getApiErrorMessage(
           requestError,
-          "The material requirement could not be removed.",
+          "The material could not be reactivated.",
         ),
       );
     } finally {
-      setRemoving(false);
+      setReactivatingId(null);
     }
   }
+
+  const activeMaterials = materials.filter(
+    (material) => material.is_active,
+  );
+  const inactiveMaterials = materials.length - activeMaterials.length;
+  const shortageLines = activeMaterials.filter(
+    (material) => Number(material.shortage_quantity) > 0,
+  ).length;
+  const materialsAtSite = activeMaterials.filter(
+    (material) => Number(material.remaining_quantity) > 0,
+  ).length;
 
   return (
     <section className="rounded-3xl border border-slate-800 bg-slate-900/55 p-5 sm:p-6">
@@ -291,11 +232,11 @@ export default function JobMaterialsReadiness({
         <div>
           <div className="flex items-center gap-2 text-base font-semibold text-white">
             <Boxes className="h-5 w-5 text-emerald-300" />
-            Materials readiness
+            Site materials
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-            Required job materials are compared with live stock and
-            stock already reserved for this job.
+            Track quoted quantities, deliveries, usage, damage, returns
+            and what remains at this job.
           </p>
         </div>
 
@@ -305,25 +246,23 @@ export default function JobMaterialsReadiness({
             onClick={load}
             disabled={loading}
             className="grid h-10 w-10 place-items-center rounded-xl border border-slate-700 text-slate-400 transition hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Refresh material readiness"
+            aria-label="Refresh site materials"
           >
             <RefreshCw
-              className={`h-4 w-4 ${
-                loading ? "animate-spin" : ""
-              }`}
+              className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
             />
           </button>
 
           {canManage && mutable && (
             <Button
               onClick={() =>
-                setDialog({
+                setMaterialDialog({
                   open: true,
                   material: null,
                 })
               }
             >
-              <CirclePlus className="h-4 w-4" />
+              <Plus className="h-4 w-4" />
               Add material
             </Button>
           )}
@@ -342,48 +281,12 @@ export default function JobMaterialsReadiness({
         </div>
       )}
 
-      {purchaseRequest && (
-        <div className="mt-5 rounded-2xl border border-sky-400/20 bg-sky-400/10 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-sky-100">
-                {purchaseRequest.created
-                  ? "Draft purchase request created"
-                  : purchaseRequestIsDraft
-                    ? "Draft purchase request refreshed"
-                    : "Existing purchase request found"}
-              </p>
-              <p className="mt-1 text-xs leading-5 text-sky-200/75">
-                {purchaseRequest.requisition?.requisition_number ||
-                  "Purchase request"}{" "}
-                contains {purchaseRequest.shortage_line_count} shortage
-                {purchaseRequest.shortage_line_count === 1 ? "" : "s"}.
-                It must still be submitted, approved and converted to a
-                purchase order before a supplier is instructed.
-              </p>
-            </div>
-
-            <div className="shrink-0 text-left sm:text-right">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sky-300/70">
-                {purchaseRequest.requisition?.status || "draft"}
-              </p>
-              <p className="mt-1 text-sm font-semibold text-white">
-                {formatCurrency(
-                  purchaseRequest.requisition?.total_estimated_amount,
-                  purchaseRequest.requisition?.currency || currency,
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
       {loadError && (
         <div className="mt-5">
           <Alert variant="error">
             {getApiErrorMessage(
               loadError,
-              "Unable to load material readiness.",
+              "Unable to load job-site materials.",
             )}
           </Alert>
         </div>
@@ -391,284 +294,232 @@ export default function JobMaterialsReadiness({
 
       {!mutable && (
         <div className="mt-5">
-          <Alert variant="error">
-            Material requirements cannot be changed on an inactive,
-            completed or cancelled job.
+          <Alert variant="info">
+            Materials are read-only on inactive, completed or cancelled jobs.
           </Alert>
         </div>
       )}
 
-      {loading && !payload ? (
+      {loading && materials.length === 0 ? (
         <div className="mt-6 h-44 animate-pulse rounded-2xl bg-slate-950/45" />
       ) : (
         <>
           <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <SummaryCard
-              label="Required lines"
-              value={payload?.total || 0}
-              detail="Materials planned for this job"
-            />
-            <SummaryCard
-              label="Ready"
-              value={payload?.available_lines || 0}
-              detail="Fully covered by stock"
+              label="Material lines"
+              value={activeMaterials.length}
+              detail="Active materials on this job"
             />
             <SummaryCard
               label="Short"
               value={shortageLines}
-              detail="Partial or completely missing"
+              detail="Lines not yet fully received"
             />
             <SummaryCard
-              label={`Estimated (${currency})`}
-              value={formatCurrency(
-                payload?.total_estimated_cost,
-                currency,
-              )}
-              detail={
-                zeroCostLines > 0
-                  ? `${zeroCostLines} item ${
-                      zeroCostLines === 1 ? "cost is" : "costs are"
-                    } not set`
-                  : "Based on catalogue unit costs"
-              }
+              label="Available lines"
+              value={materialsAtSite}
+              detail="Materials with a remaining balance"
+            />
+            <SummaryCard
+              label="Inactive"
+              value={inactiveMaterials}
+              detail="Historical records retained"
             />
           </div>
 
-          {zeroCostLines > 0 && (
-            <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-sky-400/20 bg-sky-400/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-sky-100">
-                  {zeroCostLines} material{" "}
-                  {zeroCostLines === 1 ? "needs" : "need"} a unit cost
-                </p>
-                <p className="mt-1 text-xs leading-5 text-sky-200/70">
-                  Set catalogue unit costs so job estimates and draft
-                  purchase requests carry a useful value.
-                </p>
-              </div>
-
-              <Link
-                to="/inventory?view=items"
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-sky-300/20 bg-sky-300/10 px-4 text-sm font-semibold text-sky-100 transition hover:bg-sky-300/15"
-              >
-                Set unit costs
-              </Link>
-            </div>
-          )}
-
-          {shortageLines > 0 && (
-            <div className="mt-5 flex flex-col gap-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                <div>
-                  <p className="text-sm font-semibold text-amber-100">
-                    {shortageLines} material{" "}
-                    {shortageLines === 1 ? "line is" : "lines are"} short
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-amber-200/70">
-                    {purchaseRequestIsDraft
-                      ? "Refresh the draft with current shortages and catalogue costs. This does not send an order to a supplier yet."
-                      : "Create one draft purchase request for the exact missing quantities. This does not send an order to a supplier yet."}
-                  </p>
-                  {!canRequestPurchase && (
-                    <p className="mt-2 text-xs font-medium text-amber-200">
-                      Purchase requisition permission is required.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {canRequestPurchase && mutable && (
-                <Button
-                  onClick={handleRequestMissing}
-                  loading={requestingPurchase}
-                  disabled={loading}
-                >
-                  <ShoppingCart className="h-4 w-4" />
-                  {purchaseRequestIsDraft
-                    ? "Refresh draft request"
-                    : "Request missing materials"}
-                </Button>
-              )}
-            </div>
-          )}
-
           {materials.length === 0 ? (
             <div className="mt-6 rounded-2xl border border-dashed border-slate-800 bg-slate-950/25 px-6 py-10 text-center">
-              <Boxes className="mx-auto h-8 w-8 text-slate-700" />
+              <Boxes className="mx-auto h-8 w-8 text-slate-600" />
               <h3 className="mt-4 text-sm font-semibold text-white">
-                No required materials yet
+                No site materials recorded
               </h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                Add the items and quantities needed to complete this
-                job. Novera will calculate the stock shortage
-                automatically.
+                Add the materials estimated for this job. Record deliveries
+                and movements as work progresses.
               </p>
-
-              {inventoryItems.length === 0 && canManage && mutable && (
-                <Link
-                  to="/inventory?view=items"
-                  className="mt-5 inline-flex text-sm font-semibold text-emerald-300 transition hover:text-emerald-200"
-                >
-                  Add inventory items first
-                </Link>
-              )}
             </div>
           ) : (
             <div className="mt-6 space-y-4">
-              {payload?.all_materials_ready && (
-                <div className="flex items-start gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 p-4">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
-                  <div>
-                    <p className="text-sm font-semibold text-emerald-100">
-                      All required materials are ready
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-emerald-200/70">
-                      Current unreserved stock and this job’s
-                      reservations cover every requirement.
-                    </p>
-                  </div>
-                </div>
-              )}
-
               {materials.map((material) => {
-                const status =
-                  STATUS_STYLES[material.readiness_status] ||
-                  STATUS_STYLES.missing;
-                const StatusIcon = status.icon;
-                const unit = material.item?.unit_of_measure || "";
-                const coverage = Math.max(
-                  0,
-                  Math.min(
-                    100,
-                    Number(material.coverage_percentage) || 0,
-                  ),
-                );
+                const unit = material.unit || "";
+                const active = material.is_active;
 
                 return (
                   <article
                     key={material.id}
-                    className="rounded-2xl border border-slate-800 bg-slate-950/35 p-4 sm:p-5"
+                    className={`rounded-2xl border p-4 sm:p-5 ${
+                      active
+                        ? "border-slate-800 bg-slate-950/35"
+                        : "border-slate-800/60 bg-slate-950/20 opacity-75"
+                    }`}
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-sm font-semibold text-white">
-                            {material.item?.name || "Inventory item"}
+                          <h3 className="text-sm font-semibold text-white">
+                            {material.material_name}
                           </h3>
                           <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${status.badge}`}
+                            className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${
+                              active
+                                ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-300"
+                                : "border-slate-600 bg-slate-800 text-slate-400"
+                            }`}
                           >
-                            <StatusIcon className="h-3 w-3" />
-                            {status.label}
+                            {active ? "Active" : "Inactive"}
                           </span>
+                          {Number(material.shortage_quantity) > 0 && active && (
+                            <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                              Short
+                            </span>
+                          )}
                         </div>
-
                         <p className="mt-1 text-xs text-slate-500">
-                          {material.item?.sku || "No SKU"}
-                          {material.item?.category
-                            ? ` · ${material.item.category}`
-                            : ""}
+                          Unit: {unit}
                         </p>
                       </div>
 
                       {canManage && mutable && (
-                        <div className="flex shrink-0 gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDialog({
-                                open: true,
-                                material,
-                              })
-                            }
-                            className="grid h-9 w-9 place-items-center rounded-xl border border-slate-700 text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                            aria-label={`Edit ${material.item?.name || "material"}`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setRemoveTarget(material)
-                            }
-                            className="grid h-9 w-9 place-items-center rounded-xl border border-rose-400/20 text-rose-300 transition hover:bg-rose-400/10"
-                            aria-label={`Remove ${material.item?.name || "material"}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                          {active ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMovementDialog({
+                                    open: true,
+                                    material,
+                                  })
+                                }
+                                className="inline-flex h-9 items-center gap-2 rounded-xl border border-emerald-400/20 px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-400/10"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                                Record movement
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMaterialDialog({
+                                    open: true,
+                                    material,
+                                  })
+                                }
+                                className="grid h-9 w-9 place-items-center rounded-xl border border-slate-700 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                                aria-label={`Edit ${material.material_name}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeactivateTarget(material)}
+                                className="grid h-9 w-9 place-items-center rounded-xl border border-rose-400/20 text-rose-300 transition hover:bg-rose-400/10"
+                                aria-label={`Deactivate ${material.material_name}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              loading={reactivatingId === material.id}
+                              disabled={reactivatingId !== null}
+                              onClick={() => handleReactivate(material)}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Reactivate
+                            </Button>
+                          )}
                         </div>
                       )}
                     </div>
 
-                    <div className="mt-5">
-                      <div className="mb-2 flex items-center justify-between gap-4 text-xs">
-                        <span className="font-medium text-slate-500">
-                          {formatQuantity(
-                            material.covered_quantity,
-                            unit,
-                          )}{" "}
-                          covered
-                        </span>
-                        <span className="font-semibold text-white">
-                          {coverage.toFixed(0)}%
-                        </span>
-                      </div>
-
-                      <div className="h-2 overflow-hidden rounded-full bg-slate-800">
-                        <div
-                          className={`h-full rounded-full transition-all ${status.bar}`}
-                          style={{ width: `${coverage}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <dl className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <dl className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
                       <QuantityCell
-                        label="Required"
-                        value={material.required_quantity}
+                        label="Quoted"
+                        value={material.quoted_quantity}
                         unit={unit}
                         emphasis
                       />
                       <QuantityCell
-                        label="Available now"
-                        value={material.available_quantity}
+                        label="Received"
+                        value={material.total_received}
                         unit={unit}
                       />
                       <QuantityCell
-                        label="Reserved for job"
-                        value={material.reserved_for_work_order}
+                        label="Used"
+                        value={material.total_used}
                         unit={unit}
                       />
                       <QuantityCell
-                        label="Missing"
-                        value={material.missing_quantity}
+                        label="Damaged"
+                        value={material.total_damaged}
                         unit={unit}
-                        emphasis={Number(material.missing_quantity) > 0}
+                      />
+                      <QuantityCell
+                        label="Returned"
+                        value={material.total_returned}
+                        unit={unit}
+                      />
+                      <QuantityCell
+                        label="Remaining"
+                        value={material.remaining_quantity}
+                        unit={unit}
+                        emphasis
                       />
                     </dl>
 
-                    <div className="mt-5 flex flex-col gap-2 border-t border-slate-800 pt-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-                      <span>
-                        Stock across {material.active_location_count}{" "}
-                        active location
-                        {material.active_location_count === 1 ? "" : "s"}
-                      </span>
-                      <span>
-                        Estimated{" "}
-                        {formatCurrency(
-                          material.estimated_line_cost,
-                          material.currency || currency,
-                        )}
-                      </span>
-                    </div>
-
-                    {material.notes && (
-                      <p className="mt-4 rounded-xl bg-slate-900/70 px-3 py-2 text-xs leading-5 text-slate-400">
-                        {material.notes}
+                    {Number(material.shortage_quantity) > 0 && (
+                      <p className="mt-4 rounded-xl border border-amber-400/15 bg-amber-400/5 px-3 py-2 text-xs text-amber-200">
+                        Short by{" "}
+                        <strong>
+                          {formatQuantity(material.shortage_quantity, unit)}
+                        </strong>{" "}
+                        against the quoted quantity.
                       </p>
                     )}
+
+                    <div className="mt-5 border-t border-slate-800 pt-4">
+                      <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        <History className="h-4 w-4" />
+                        Movement history
+                        <span className="font-normal normal-case tracking-normal text-slate-600">
+                          ({material.movements?.length || 0})
+                        </span>
+                      </div>
+
+                      {material.movements?.length ? (
+                        <div className="space-y-3">
+                          {material.movements.map((movement) => (
+                            <div
+                              key={movement.id}
+                              className="flex flex-col gap-1 border-l-2 border-slate-700 pl-3 sm:flex-row sm:items-start sm:justify-between"
+                            >
+                              <div>
+                                <p className="text-xs font-semibold text-slate-300">
+                                  {MOVEMENT_LABELS[movement.movement_type] ||
+                                    movement.movement_type}
+                                  {" · "}
+                                  {formatQuantity(movement.quantity, unit)}
+                                </p>
+                                {movement.note && (
+                                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                                    {movement.note}
+                                  </p>
+                                )}
+                              </div>
+                              <time className="shrink-0 text-[10px] text-slate-500">
+                                {formatMovementDate(movement.created_at)}
+                              </time>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          No movements recorded yet.
+                        </p>
+                      )}
+                    </div>
                   </article>
                 );
               })}
@@ -678,47 +529,50 @@ export default function JobMaterialsReadiness({
       )}
 
       <JobMaterialDialog
-        open={dialog.open}
-        material={dialog.material}
-        inventoryItems={inventoryItems}
-        existingItemIds={existingItemIds}
+        open={materialDialog.open}
+        material={materialDialog.material}
         onClose={() =>
-          setDialog({
-            open: false,
-            material: null,
-          })
+          setMaterialDialog({ open: false, material: null })
         }
         onSubmit={handleSave}
       />
 
+      <JobSiteMaterialMovementDialog
+        open={movementDialog.open}
+        material={movementDialog.material}
+        onClose={() =>
+          setMovementDialog({ open: false, material: null })
+        }
+        onSubmit={handleMovement}
+      />
+
       <Modal
-        open={Boolean(removeTarget)}
-        title="Remove required material"
-        onClose={removing ? () => {} : () => setRemoveTarget(null)}
+        open={Boolean(deactivateTarget)}
+        title="Deactivate job material"
+        onClose={deactivating ? () => {} : () => setDeactivateTarget(null)}
       >
         <p className="text-sm leading-7 text-slate-400">
-          Remove{" "}
+          Deactivate{" "}
           <span className="font-semibold text-white">
-            {removeTarget?.item?.name || "this material"}
-          </span>{" "}
-          from the job requirements? Inventory stock will not be
-          changed.
+            {deactivateTarget?.material_name || "this material"}
+          </span>
+          ? Its quantities and movement history will be retained.
         </p>
 
         <div className="mt-6 flex justify-end gap-3">
           <Button
             variant="secondary"
-            onClick={() => setRemoveTarget(null)}
-            disabled={removing}
+            onClick={() => setDeactivateTarget(null)}
+            disabled={deactivating}
           >
             Cancel
           </Button>
           <Button
             variant="danger"
-            loading={removing}
-            onClick={handleRemove}
+            loading={deactivating}
+            onClick={handleDeactivate}
           >
-            Remove material
+            Deactivate material
           </Button>
         </div>
       </Modal>

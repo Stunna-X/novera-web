@@ -8,7 +8,6 @@ export const jobStatusOptions = Object.freeze([
   { value: "cancelled", label: "Cancelled" },
 ]);
 
-
 export const allowedJobStatusTransitions = Object.freeze({
   draft: ["scheduled", "cancelled"],
   scheduled: ["dispatched", "in_progress", "on_hold", "cancelled"],
@@ -26,25 +25,35 @@ export const jobPriorityOptions = Object.freeze([
   { value: "urgent", label: "Urgent" },
 ]);
 
-export function getJobStatusLabel(value) {
-  return jobStatusOptions.find((option) => option.value === value)?.label || humanize(value);
+export function getJobStatusLabel(status) {
+  return (
+    jobStatusOptions.find((option) => option.value === status)?.label ||
+    humanize(status)
+  );
 }
 
-export function getJobPriorityLabel(value) {
-  return jobPriorityOptions.find((option) => option.value === value)?.label || humanize(value);
+export function getJobPriorityLabel(priority) {
+  return (
+    jobPriorityOptions.find((option) => option.value === priority)?.label ||
+    humanize(priority)
+  );
 }
 
 export function humanize(value) {
   if (!value) return "—";
+
   return String(value)
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 export function formatDateTime(value) {
-  if (!value) return "Not scheduled";
+  if (!value) return "—";
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+
+  if (Number.isNaN(date.getTime())) return "—";
+
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
@@ -53,34 +62,107 @@ export function formatDateTime(value) {
 
 export function formatDate(value) {
   if (!value) return "—";
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+  }).format(date);
 }
 
-export function toDateTimeLocalValue(value) {
+export function toDateTimeFieldValue(value) {
   if (!value) return "";
+
   const date = new Date(value);
+
   if (Number.isNaN(date.getTime())) return "";
 
-  const pad = (number) => String(number).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+
+  return `${day}/${month}/${year}|${hours}:${minutes}`;
+}
+
+export function parseDateTimeFieldValue(value) {
+  if (!value) return null;
+
+  const [datePart, timePart] = String(value).split("|");
+
+  if (!datePart || !timePart) return null;
+
+  const dateMatch = datePart.match(
+    /^(\d{2})\/(\d{2})\/(\d{4})$/
+  );
+
+  const timeMatch = timePart.match(
+    /^([01]\d|2[0-3]):([0-5]\d)$/
+  );
+
+  if (!dateMatch || !timeMatch) return null;
+
+  const [, dayText, monthText, yearText] = dateMatch;
+  const [, hoursText, minutesText] = timeMatch;
+
+  const day = Number(dayText);
+  const month = Number(monthText);
+  const year = Number(yearText);
+  const hours = Number(hoursText);
+  const minutes = Number(minutesText);
+
+  const date = new Date(
+    year,
+    month - 1,
+    day,
+    hours,
+    minutes,
+    0,
+    0
+  );
+
+  // Reject impossible dates such as 31/02/2026.
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return date;
 }
 
 export function toApiDateTime(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  const date = parseDateTimeFieldValue(value);
+
+  return date ? date.toISOString() : null;
 }
 
-export function formatDecimal(value) {
-  if (value === null || value === undefined || value === "") return "—";
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue)) return String(value);
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(numericValue);
+export function formatDecimal(value, maximumFractionDigits = 2) {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) return "—";
+
+  return new Intl.NumberFormat(undefined, {
+    maximumFractionDigits,
+  }).format(number);
 }
 
-export function truncateId(value) {
+export function truncateId(value, length = 8) {
   if (!value) return "—";
-  return value.length > 12 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
+
+  const text = String(value);
+
+  if (text.length <= length) return text;
+
+  return `${text.slice(0, length)}…`;
 }

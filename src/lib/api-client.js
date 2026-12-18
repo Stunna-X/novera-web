@@ -19,12 +19,16 @@ export class ApiError extends Error {
 
 let refreshPromise = null;
 
-async function parseResponse(response) {
-  const contentType = response.headers.get("content-type") || "";
-
+async function parseResponse(response, responseType = "json") {
   if (response.status === 204) {
     return null;
   }
+
+  if (responseType === "blob" && response.ok) {
+    return response.blob();
+  }
+
+  const contentType = response.headers.get("content-type") || "";
 
   if (contentType.includes("application/json")) {
     return response.json();
@@ -135,6 +139,7 @@ export async function apiRequest(
     headers = {},
     auth = true,
     retryOnUnauthorized = true,
+    responseType = "json",
     signal,
   } = {},
 ) {
@@ -172,11 +177,12 @@ export async function apiRequest(
       headers,
       auth,
       retryOnUnauthorized: false,
+      responseType,
       signal,
     });
   }
 
-  const payload = await parseResponse(response);
+  const payload = await parseResponse(response, responseType);
 
   if (!response.ok) {
     throw new ApiError(
@@ -189,5 +195,10 @@ export async function apiRequest(
     );
   }
 
-  return payload;
+  return responseType === "blob"
+    ? {
+        data: payload,
+        contentType: response.headers.get("content-type"),
+      }
+    : payload;
 }

@@ -41,7 +41,7 @@ export default function AuthLayout() {
             The operating system for serious field teams.
           </h1>
           <p className="mt-6 max-w-lg text-base leading-8 text-slate-400">
-            Novera brings planning, execution, assets, inventory, and accountability
+            Novera brings planning, job execution, field materials, assets, and accountability
             into one dependable workspace.
           </p>
 

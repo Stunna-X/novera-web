@@ -11,7 +11,8 @@ import {
 } from "../lib/token-storage";
 
 function extractTokens(payload) {
-  const source = payload?.tokens || payload?.token || payload?.data || payload || {};
+  const source =
+    payload?.tokens || payload?.token || payload?.data || payload || {};
 
   return {
     accessToken: source.access_token || source.accessToken || null,
@@ -65,6 +66,27 @@ export async function registerUser({
   });
 
   return persistAuthResponse(payload);
+}
+
+export async function requestPasswordReset(email) {
+  return apiRequest("/auth/forgot-password", {
+    method: "POST",
+    auth: false,
+    body: {
+      email: email.trim().toLowerCase(),
+    },
+  });
+}
+
+export async function resetPassword({ token, password }) {
+  return apiRequest("/auth/reset-password", {
+    method: "POST",
+    auth: false,
+    body: {
+      token,
+      password,
+    },
+  });
 }
 
 export async function refreshUserSession() {

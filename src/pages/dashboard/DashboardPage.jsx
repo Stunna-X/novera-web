@@ -134,8 +134,8 @@ function WorkloadPanel({ team }) {
             {workforce.slice(0, 5).map((member) => (
               <div key={member.workforce_profile_id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/55 px-3 py-3">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-white">{member.first_name} {member.last_name}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-600">{member.job_title || member.role_name}</p>
+                  <p className="truncate text-sm font-medium text-white">{member.full_name}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-600">{member.job_title || "Workforce member"}</p>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-slate-300">{member.open_assignment_count} open</span>
               </div>

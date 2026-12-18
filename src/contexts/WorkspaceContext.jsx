@@ -1,11 +1,12 @@
 import {
-  createContext,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+
+import WorkspaceContext from "./WorkspaceContextValue";
 
 import useAuth from "../hooks/useAuth";
 import {
@@ -20,8 +21,6 @@ import {
 } from "../utils/workspace-name";
 
 const ACTIVE_ORGANIZATION_KEY = "novera.active-organization-id";
-
-export const WorkspaceContext = createContext(null);
 
 function getStoredOrganizationId() {
   return localStorage.getItem(ACTIVE_ORGANIZATION_KEY);
@@ -99,8 +98,10 @@ export function WorkspaceProvider({ children }) {
       } else {
         const storedId = getStoredOrganizationId();
         const selected =
-          nextOrganizations.find((organization) => organization.id === storedId) ||
-          nextOrganizations[0];
+          nextOrganizations.find(
+            (organization) => organization.id === storedId,
+          ) || nextOrganizations[0];
+
         setActiveOrganizationId(selected.id);
         storeOrganizationId(selected.id);
         await loadAccess(selected.id);
@@ -190,6 +191,7 @@ export function WorkspaceProvider({ children }) {
   const requiresWorkspaceRename = Boolean(
     activeOrganization && isPlaceholderWorkspaceName(activeOrganization.name),
   );
+
   const activeOrganizationDisplayName = getWorkspaceDisplayName(
     activeOrganization?.name,
   );
