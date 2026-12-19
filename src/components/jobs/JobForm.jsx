@@ -588,6 +588,14 @@ export default function JobForm({
                 maxLength={50}
               />
 
+              <TextField
+                label="Job type"
+                value={values.job_type}
+                onChange={(event) => update("job_type", event.target.value)}
+                error={fieldErrors.job_type}
+                maxLength={100}
+              />
+
               <TextAreaField
                 className="md:col-span-2"
                 label="Description"

@@ -58,7 +58,7 @@ const TextField = forwardRef(function TextField(
             onMouseDown={(event) => event.preventDefault()}
             aria-label={showPassword ? "Hide password" : "Show password"}
             aria-pressed={showPassword}
-            className="absolute inset-y-0 right-0 z-10 flex w-12 items-center justify-center rounded-r-xl text-slate-300 transition hover:text-white focus:outline-none focus-visible:text-emerald-300"
+className="absolute inset-y-0 right-0 z-10 flex w-12 items-center justify-center rounded-r-xl text-slate-300 transition hover:text-white focus:outline-none focus-visible:text-emerald-300"
           >
             {showPassword ? (
               <EyeOff

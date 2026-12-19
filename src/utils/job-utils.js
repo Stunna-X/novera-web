@@ -1,4 +1,4 @@
-export const jobStatusOptions = Object.freeze([
+﻿export const jobStatusOptions = Object.freeze([
   { value: "draft", label: "Draft" },
   { value: "scheduled", label: "Scheduled" },
   { value: "dispatched", label: "Dispatched" },
@@ -40,7 +40,7 @@ export function getJobPriorityLabel(priority) {
 }
 
 export function humanize(value) {
-  if (!value) return "—";
+  if (!value) return "â€”";
 
   return String(value)
     .replace(/[_-]+/g, " ")
@@ -48,11 +48,11 @@ export function humanize(value) {
 }
 
 export function formatDateTime(value) {
-  if (!value) return "—";
+  if (!value) return "â€”";
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "â€”";
 
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -64,11 +64,12 @@ export function formatDate(value) {
   if (!value) return "—";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "—";
 
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
   }).format(date);
 }
 
@@ -145,12 +146,12 @@ export function toApiDateTime(value) {
 
 export function formatDecimal(value, maximumFractionDigits = 2) {
   if (value === null || value === undefined || value === "") {
-    return "—";
+    return "â€”";
   }
 
   const number = Number(value);
 
-  if (!Number.isFinite(number)) return "—";
+  if (!Number.isFinite(number)) return "â€”";
 
   return new Intl.NumberFormat(undefined, {
     maximumFractionDigits,
@@ -158,11 +159,11 @@ export function formatDecimal(value, maximumFractionDigits = 2) {
 }
 
 export function truncateId(value, length = 8) {
-  if (!value) return "—";
+  if (!value) return "â€”";
 
   const text = String(value);
 
   if (text.length <= length) return text;
 
-  return `${text.slice(0, length)}…`;
+  return `${text.slice(0, length)}â€¦`;
 }

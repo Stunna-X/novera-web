@@ -107,11 +107,11 @@ export default function LoginPage() {
 
         <div className="flex justify-end">
           <Link
-  to="/forgot-password"
-  className="text-xs font-medium text-slate-500 transition hover:text-emerald-300"
->
-  Forgot password?
-</Link>
+            to="/forgot-password"
+            className="text-xs font-medium text-slate-500 transition hover:text-emerald-300"
+          >
+            Forgot password?
+          </Link>
         </div>
 
         <Button type="submit" size="lg" loading={submitting} className="w-full">

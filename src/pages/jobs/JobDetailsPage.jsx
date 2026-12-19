@@ -71,7 +71,6 @@ function buildReportFilename(workOrderNumber) {
 
   return `job-report-${safeNumber || "job"}.pdf`;
 }
-
 function Detail({ icon: Icon, label, children }) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-950/35 p-4">
@@ -608,17 +607,19 @@ export default function JobDetailsPage() {
         </Detail>
 
         <Detail icon={CalendarClock} label="Schedule">
-          <p>{formatJobScheduleDateTime(
-  job.scheduled_start,
-  activeOrganization?.timezone
-)}</p>
-          <p className="mt-1 text-xs font-normal text-slate-500">
-            Ends {formatJobScheduleDateTime(
-  job.scheduled_end,
-  activeOrganization?.timezone
-)}
+          <p>
+            {formatJobScheduleDateTime(
+              job.scheduled_start,
+              activeOrganization?.timezone
+            )}
           </p>
-        </Detail>
+          <p className="mt-1 text-xs font-normal text-slate-500">
+            Ends{" "}
+            {formatJobScheduleDateTime(
+              job.scheduled_end,
+              activeOrganization?.timezone
+            )}
+          </p>        </Detail>
 
         <Detail icon={Tag} label="Job type">
           <p>{job.job_type || "General field work"}</p>

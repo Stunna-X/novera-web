@@ -166,6 +166,9 @@ export default function CustomerForm({
 
       <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-5 sm:p-6">
         <div className="border-b border-slate-800 pb-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
+            Address
+          </p>
           <h2 className="mt-2 text-lg font-semibold text-white">
             Primary customer address
           </h2>

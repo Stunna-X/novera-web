@@ -1,4 +1,4 @@
-﻿import {
+import {
   ArrowLeft,
   BriefcaseBusiness,
   Edit3,
@@ -42,9 +42,7 @@ function addressLines(customer) {
 
   const second = [customer.city, customer.state]
     .filter(Boolean)
-    .join(", ");
-
-  return [first, second].filter(Boolean);
+    .join(", ");  return [first, second].filter(Boolean);
 }
 
 export default function CustomerDetailsPage() {
@@ -392,8 +390,7 @@ export default function CustomerDetailsPage() {
                   <p className="mt-1 text-slate-300">
                     {customer.phone || "Not recorded"}
                   </p>
-                </div>
-              </div>
+                </div>              </div>
 
               <div className="flex items-start gap-3">
                 <MapPin className="mt-0.5 h-4 w-4 text-emerald-300" />
@@ -493,14 +490,14 @@ export default function CustomerDetailsPage() {
                 <Link
                   key={job.id}
                   to={`/jobs/${job.id}`}
-                  className="flex flex-col gap-2 py-4 transition hover:bg-slate-800/25 sm:flex-row sm:items-center sm:justify-between sm:px-2"
+                  className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
                     <p className="font-medium text-white">
                       {job.title}
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      {job.work_order_number || "Job"}
+                      {job.work_order_number || "Job"} · {job.job_type || "General field work"}
                     </p>
                   </div>
 
