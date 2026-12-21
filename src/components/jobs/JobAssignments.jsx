@@ -112,6 +112,8 @@ export default function JobAssignments({
 }) {
   const [workforce, setWorkforce] = useState([]);
   const [assets, setAssets] = useState([]);
+  const [availableWorkforce, setAvailableWorkforce] = useState([]);
+  const [availableAssets, setAvailableAssets] = useState([]);
   const [workforceId, setWorkforceId] = useState("");
   const [responsibilityChoice, setResponsibilityChoice] = useState("");
   const [customResponsibility, setCustomResponsibility] = useState("");
@@ -121,12 +123,19 @@ export default function JobAssignments({
   const [editCustomResponsibility, setEditCustomResponsibility] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [resourceRefreshKey, setResourceRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     const requests = [];
 
-    if (canReadWorkforce || canAssign) {
+    setWorkforce([]);
+    setAssets([]);
+    setAvailableWorkforce([]);
+    setAvailableAssets([]);
+    setError("");
+
+    if (canReadWorkforce) {
       requests.push(
         listWorkforce(organizationId, {
           limit: 200,
@@ -139,7 +148,22 @@ export default function JobAssignments({
       );
     }
 
-    if (canReadAssets || canAssign) {
+    if (canAssign && canReadWorkforce) {
+      requests.push(
+        listWorkforce(organizationId, {
+          limit: 200,
+          available_only: true,
+        }).then((payload) => {
+          if (active) {
+            setAvailableWorkforce(
+              Array.isArray(payload?.items) ? payload.items : [],
+            );
+          }
+        }),
+      );
+    }
+
+    if (canReadAssets) {
       requests.push(
         listAssets(organizationId, {
           limit: 200,
@@ -147,6 +171,21 @@ export default function JobAssignments({
         }).then((payload) => {
           if (active) {
             setAssets(Array.isArray(payload?.items) ? payload.items : []);
+          }
+        }),
+      );
+    }
+
+    if (canAssign && canReadAssets) {
+      requests.push(
+        listAssets(organizationId, {
+          limit: 200,
+          available_only: true,
+        }).then((payload) => {
+          if (active) {
+            setAvailableAssets(
+              Array.isArray(payload?.items) ? payload.items : [],
+            );
           }
         }),
       );
@@ -168,19 +207,25 @@ export default function JobAssignments({
     return () => {
       active = false;
     };
-  }, [canAssign, canReadAssets, canReadWorkforce, organizationId]);
+  }, [
+    canAssign,
+    canReadAssets,
+    canReadWorkforce,
+    organizationId,
+    resourceRefreshKey,
+  ]);
 
-  const availableWorkforce = useMemo(
+  const assignableWorkforce = useMemo(
     () =>
-      workforce.filter(
+      availableWorkforce.filter(
         (item) => !job.workforce_profile_ids?.includes(item.id),
       ),
-    [job.workforce_profile_ids, workforce],
+    [availableWorkforce, job.workforce_profile_ids],
   );
 
-  const availableAssets = useMemo(
-    () => assets.filter((item) => !job.asset_ids?.includes(item.id)),
-    [assets, job.asset_ids],
+  const assignableAssets = useMemo(
+    () => availableAssets.filter((item) => !job.asset_ids?.includes(item.id)),
+    [availableAssets, job.asset_ids],
   );
 
   const workforceAssignments = useMemo(() => {
@@ -204,6 +249,7 @@ export default function JobAssignments({
 
     try {
       await operation();
+      setResourceRefreshKey((current) => current + 1);
       await onChanged();
     } catch (requestError) {
       setError(
@@ -306,7 +352,7 @@ export default function JobAssignments({
             Workforce
           </div>
 
-          {canAssign && (
+          {canAssign && canReadWorkforce && (
             <div className="mb-4 space-y-3 rounded-xl border border-slate-800 bg-slate-950/35 p-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <SelectField
@@ -315,7 +361,7 @@ export default function JobAssignments({
                   onChange={(event) => setWorkforceId(event.target.value)}
                 >
                   <option value="">Choose an employee</option>
-                  {availableWorkforce.map((member) => (
+                  {assignableWorkforce.map((member) => (
                     <option key={member.id} value={member.id}>
                       {teamMemberName(member)}
                       {member.job_title ? ` · ${member.job_title}` : ""}
@@ -518,7 +564,7 @@ export default function JobAssignments({
             Equipment and assets
           </div>
 
-          {canAssign && (
+          {canAssign && canReadAssets && (
             <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto]">
               <SelectField
                 label="Assign asset"
@@ -526,7 +572,7 @@ export default function JobAssignments({
                 onChange={(event) => setAssetId(event.target.value)}
               >
                 <option value="">Choose available asset</option>
-                {availableAssets.map((asset) => (
+                {assignableAssets.map((asset) => (
                   <option key={asset.id} value={asset.id}>
                     {asset.name} · {asset.asset_code} · {asset.status}
                   </option>

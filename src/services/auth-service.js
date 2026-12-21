@@ -20,7 +20,36 @@ function extractTokens(payload) {
   };
 }
 
-function persistAuthResponse(payload) {
+function persistNewAuthResponse(payload) {
+  const tokens = extractTokens(payload);
+  const user = extractUser(payload);
+
+  if (
+    !user ||
+    typeof user !== "object" ||
+    Array.isArray(user) ||
+    typeof tokens.accessToken !== "string" ||
+    !tokens.accessToken.trim() ||
+    typeof tokens.refreshToken !== "string" ||
+    !tokens.refreshToken.trim()
+  ) {
+    throw new Error(
+      "Authentication response was incomplete. Please try again.",
+    );
+  }
+
+  clearSession();
+
+  storeSession({
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    user,
+  });
+
+  return { user, ...tokens };
+}
+
+function persistRefreshedAuthResponse(payload) {
   const tokens = extractTokens(payload);
   const user = extractUser(payload) || getStoredUser();
 
@@ -43,7 +72,7 @@ export async function loginUser({ email, password }) {
     },
   });
 
-  return persistAuthResponse(payload);
+  return persistNewAuthResponse(payload);
 }
 
 export async function registerUser({
@@ -65,7 +94,7 @@ export async function registerUser({
     },
   });
 
-  return persistAuthResponse(payload);
+  return persistNewAuthResponse(payload);
 }
 
 export async function requestPasswordReset(email) {
@@ -91,7 +120,7 @@ export async function resetPassword({ token, password }) {
 
 export async function refreshUserSession() {
   const payload = await renewSession();
-  return persistAuthResponse(payload);
+  return persistRefreshedAuthResponse(payload);
 }
 
 export async function logoutUser() {

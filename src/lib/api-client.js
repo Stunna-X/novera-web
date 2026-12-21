@@ -104,7 +104,12 @@ async function refreshAccessToken() {
 
       const tokens = extractTokens(payload);
 
-      if (!tokens.accessToken) {
+      if (
+        typeof tokens.accessToken !== "string" ||
+        !tokens.accessToken.trim() ||
+        typeof tokens.refreshToken !== "string" ||
+        !tokens.refreshToken.trim()
+      ) {
         clearSession();
         throw new ApiError("The server returned an invalid session response.", {
           status: 500,
@@ -114,7 +119,7 @@ async function refreshAccessToken() {
 
       storeSession({
         accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken || refreshToken,
+        refreshToken: tokens.refreshToken,
         user: extractUser(payload) || getStoredUser(),
       });
 
