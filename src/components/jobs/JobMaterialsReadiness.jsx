@@ -333,8 +333,9 @@ export default function JobMaterialsReadiness({
                 No site materials recorded
               </h3>
               <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                Add the materials estimated for this job. Record deliveries
-                and movements as work progresses.
+                {mutable
+                  ? "Add the materials estimated for this job. Record deliveries and movements as work progresses."
+                  : "No materials were added to this job."}
               </p>
             </div>
           ) : (
