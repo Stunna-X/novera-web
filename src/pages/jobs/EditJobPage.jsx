@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import AccessDenied from "../../components/feedback/AccessDenied";
 import JobForm from "../../components/jobs/JobForm";
@@ -8,6 +8,7 @@ import useJob from "../../hooks/useJob";
 import useWorkspace from "../../hooks/useWorkspace";
 import { updateJob } from "../../services/job-service";
 import { getApiErrorMessage } from "../../utils/api-errors";
+import { isTerminalJobStatus } from "../../utils/job-utils";
 
 export default function EditJobPage() {
   const { jobId } = useParams();
@@ -26,6 +27,22 @@ export default function EditJobPage() {
   }
   if (error) return <Alert variant="error">{getApiErrorMessage(error, "Unable to load this job.")}</Alert>;
   if (!job) return null;
+
+  if (!job.is_active || isTerminalJobStatus(job.status)) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        <Alert variant="info">
+          This job is inactive or has reached a terminal status. Its details can no longer be edited.
+        </Alert>
+        <Link
+          to={`/jobs/${jobId}`}
+          className="inline-flex text-sm font-semibold text-emerald-300 hover:text-emerald-200"
+        >
+          Return to job details
+        </Link>
+      </div>
+    );
+  }
 
   async function handleUpdate(payload) {
     await updateJob(activeOrganizationId, jobId, payload);

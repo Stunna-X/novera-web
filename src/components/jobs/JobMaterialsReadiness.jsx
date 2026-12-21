@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Boxes,
   History,
@@ -19,6 +19,7 @@ import {
 } from "../../services/job-site-material-service";
 import { getApiErrorMessage } from "../../utils/api-errors";
 import { formatQuantity } from "../../utils/quantity-utils";
+import { isTerminalJobStatus } from "../../utils/job-utils";
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
@@ -97,9 +98,7 @@ export default function JobMaterialsReadiness({
   const [deactivating, setDeactivating] = useState(false);
   const [reactivatingId, setReactivatingId] = useState(null);
 
-  const mutable =
-    job.is_active &&
-    !["completed", "cancelled"].includes(job.status);
+  const mutable = job.is_active && !isTerminalJobStatus(job.status);
 
   const load = useCallback(async () => {
     if (!organizationId || !job.id) return;

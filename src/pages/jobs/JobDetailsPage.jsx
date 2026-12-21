@@ -50,6 +50,7 @@ import {
   resolveWorkspaceCurrency,
 } from "../../utils/currency";
 import { formatJobScheduleDateTime } from "../../utils/job-schedule-time";
+import { isTerminalJobStatus } from "../../utils/job-utils";
 
 function triggerFileDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -224,11 +225,13 @@ export default function JobDetailsPage() {
   const canUpdate = hasPermission("work_orders.update");
   const canChangeStatus = hasPermission("work_orders.status");
   const canAssign = hasPermission("work_orders.assign");
+  const canMutate = job.is_active && !isTerminalJobStatus(job.status);
   const canDelete = hasPermission("work_orders.delete");
   const canReadCustomer = hasPermission("customers.read");
   const currencyCode = resolveWorkspaceCurrency(activeOrganization);
 
   async function handleStatus(payload) {
+    if (!canMutate) return;
     await changeJobStatus(
       activeOrganizationId,
       job.id,
@@ -498,7 +501,7 @@ export default function JobDetailsPage() {
               </>
             )}
 
-            {canChangeStatus && job.is_active && (
+            {canChangeStatus && canMutate && (
               <Button
                 variant="secondary"
                 onClick={() => setStatusOpen(true)}
@@ -508,7 +511,7 @@ export default function JobDetailsPage() {
               </Button>
             )}
 
-            {canUpdate && job.is_active && (
+            {canUpdate && canMutate && (
               <Link
                 to={`/jobs/${job.id}/edit`}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300"
@@ -699,7 +702,7 @@ export default function JobDetailsPage() {
           <JobAssignments
             organizationId={activeOrganizationId}
             job={job}
-            canAssign={canAssign && job.is_active}
+            canAssign={canAssign && canMutate}
             canReadWorkforce={hasPermission("workforce.read")}
             canReadAssets={hasPermission("assets.read")}
             onChanged={async () => {
@@ -744,7 +747,7 @@ export default function JobDetailsPage() {
       </section>
 
       <StatusChangeDialog
-        open={statusOpen}
+        open={statusOpen && canMutate}
         job={job}
         onClose={() => setStatusOpen(false)}
         onSubmit={handleStatus}

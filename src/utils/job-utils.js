@@ -18,6 +18,10 @@ export const allowedJobStatusTransitions = Object.freeze({
   cancelled: [],
 });
 
+export function isTerminalJobStatus(status) {
+  return status === "completed" || status === "cancelled";
+}
+
 export const jobPriorityOptions = Object.freeze([
   { value: "low", label: "Low" },
   { value: "normal", label: "Normal" },
@@ -40,7 +44,7 @@ export function getJobPriorityLabel(priority) {
 }
 
 export function humanize(value) {
-  if (!value) return "â€”";
+  if (!value) return "—";
 
   return String(value)
     .replace(/[_-]+/g, " ")
@@ -48,11 +52,11 @@ export function humanize(value) {
 }
 
 export function formatDateTime(value) {
-  if (!value) return "â€”";
+  if (!value) return "—";
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) return "â€”";
+  if (Number.isNaN(date.getTime())) return "—";
 
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
@@ -146,12 +150,12 @@ export function toApiDateTime(value) {
 
 export function formatDecimal(value, maximumFractionDigits = 2) {
   if (value === null || value === undefined || value === "") {
-    return "â€”";
+    return "—";
   }
 
   const number = Number(value);
 
-  if (!Number.isFinite(number)) return "â€”";
+  if (!Number.isFinite(number)) return "—";
 
   return new Intl.NumberFormat(undefined, {
     maximumFractionDigits,
@@ -159,11 +163,11 @@ export function formatDecimal(value, maximumFractionDigits = 2) {
 }
 
 export function truncateId(value, length = 8) {
-  if (!value) return "â€”";
+  if (!value) return "—";
 
   const text = String(value);
 
   if (text.length <= length) return text;
 
-  return `${text.slice(0, length)}â€¦`;
+  return `${text.slice(0, length)}…`;
 }

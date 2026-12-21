@@ -1,4 +1,4 @@
-import { Activity, ArrowRight } from "lucide-react";
+import { Activity } from "lucide-react";
 
 import { formatDateTime, humanize } from "../../utils/job-utils";
 
@@ -35,13 +35,14 @@ export default function JobActivityTimeline({ activities, loading, error }) {
                     <p className="mt-1 text-xs text-slate-600">
                       {humanize(activity.activity_type)}{actor ? ` · ${actor}` : ""}
                     </p>
-                    {(activity.from_status || activity.to_status) && (
+                    {activity.from_status && activity.to_status && (
                       <p className="mt-2 inline-flex items-center gap-2 text-xs text-slate-500">
-                        {humanize(activity.from_status)}
-                        <ArrowRight className="h-3 w-3" />
-                        {humanize(activity.to_status)}
+                        <span>{humanize(activity.from_status)}</span>
+                        <span aria-hidden="true">→</span>
+                        <span>{humanize(activity.to_status)}</span>
                       </p>
                     )}
+
                     {activity.note && <p className="mt-2 text-sm leading-6 text-slate-500">{activity.note}</p>}
                   </div>
                   <time className="shrink-0 text-xs text-slate-600">{formatDateTime(activity.created_at)}</time>
