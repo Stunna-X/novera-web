@@ -4,26 +4,38 @@ import { Link } from "react-router";
 
 import QuickCustomerDialog from "./QuickCustomerDialog";
 import QuickSiteDialog from "./QuickSiteDialog";
+import DateTimeField from "./DateTimeField";
+
 import Alert from "../ui/Alert";
 import Button from "../ui/Button";
 import CurrencyInput from "../ui/CurrencyInput";
 import SelectField from "../ui/SelectField";
 import TextAreaField from "../ui/TextAreaField";
 import TextField from "../ui/TextField";
+
 import useWorkspace from "../../hooks/useWorkspace";
+
 import {
   listCustomers,
   listCustomerSites,
 } from "../../services/organization-service";
-import { getApiErrorMessage, getApiFieldErrors } from "../../utils/api-errors";
-import { resolveWorkspaceCurrency } from "../../utils/currency";
-import {
-  jobPriorityOptions,
-  toApiDateTime,
-  toDateTimeLocalValue,
-} from "../../utils/job-utils";
 
-function createInitialValues(job) {
+import {
+  getApiErrorMessage,
+  getApiFieldErrors,
+} from "../../utils/api-errors";
+
+import { resolveWorkspaceCurrency } from "../../utils/currency";
+
+import { jobPriorityOptions } from "../../utils/job-utils";
+
+import {
+  parseJobScheduleFieldValue,
+  toJobScheduleApiDateTime,
+  toJobScheduleFieldValue,
+} from "../../utils/job-schedule-time";
+
+function createInitialValues(job, timezone) {
   return {
     customer_id: job?.customer_id || "",
     customer_site_id: job?.customer_site_id || "",
@@ -32,10 +44,16 @@ function createInitialValues(job) {
     description: job?.description || "",
     job_type: job?.job_type || "",
     priority: job?.priority || "normal",
-    scheduled_start: toDateTimeLocalValue(job?.scheduled_start),
-    scheduled_end: toDateTimeLocalValue(job?.scheduled_end),
-    estimated_cost: job?.estimated_cost || "",
-    actual_cost: job?.actual_cost || "",
+    scheduled_start: toJobScheduleFieldValue(
+      job?.scheduled_start,
+      timezone
+    ),
+    scheduled_end: toJobScheduleFieldValue(
+      job?.scheduled_end,
+      timezone
+    ),
+    estimated_cost: job?.estimated_cost ?? "",
+    actual_cost: job?.actual_cost ?? "",
     instructions: job?.instructions || "",
     completion_notes: job?.completion_notes || "",
   };
@@ -53,7 +71,13 @@ export default function JobForm({
   onSubmit,
   canCreateCustomers = false,
 }) {
-  const [values, setValues] = useState(() => createInitialValues(initialJob));
+  const { activeOrganization } = useWorkspace();
+  const workspaceTimezone = activeOrganization?.timezone || "UTC";
+
+  const [values, setValues] = useState(() =>
+    createInitialValues(initialJob, workspaceTimezone)
+  );
+
   const [customers, setCustomers] = useState([]);
   const [sites, setSites] = useState([]);
   const [loadingReferences, setLoadingReferences] = useState(true);
@@ -63,27 +87,32 @@ export default function JobForm({
   const [formError, setFormError] = useState("");
   const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
   const [siteDialogOpen, setSiteDialogOpen] = useState(false);
-  const { activeOrganization } = useWorkspace();
+
   const currencyCode = resolveWorkspaceCurrency(activeOrganization);
   const isCreateMode = mode === "create";
 
   useEffect(() => {
-    setValues(createInitialValues(initialJob));
-  }, [initialJob]);
+    setValues(createInitialValues(initialJob, workspaceTimezone));
+  }, [initialJob, workspaceTimezone]);
 
   useEffect(() => {
     let active = true;
+
     setLoadingReferences(true);
 
     listCustomers(organizationId, { limit: 200 })
       .then((payload) => {
         if (active) {
-          setCustomers(Array.isArray(payload?.items) ? payload.items : []);
+          setCustomers(
+            Array.isArray(payload?.items) ? payload.items : []
+          );
         }
       })
       .catch((error) => {
         if (active) {
-          setFormError(getApiErrorMessage(error, "Unable to load customers."));
+          setFormError(
+            getApiErrorMessage(error, "Unable to load customers.")
+          );
         }
       })
       .finally(() => {
@@ -105,16 +134,25 @@ export default function JobForm({
     let active = true;
     setLoadingSites(true);
 
-    listCustomerSites(organizationId, values.customer_id, { limit: 200 })
+    listCustomerSites(
+      organizationId,
+      values.customer_id,
+      { limit: 200 }
+    )
       .then((payload) => {
         if (active) {
-          setSites(Array.isArray(payload?.items) ? payload.items : []);
+          setSites(
+            Array.isArray(payload?.items) ? payload.items : []
+          );
         }
       })
       .catch((error) => {
         if (active) {
           setFormError(
-            getApiErrorMessage(error, "Unable to load customer sites."),
+            getApiErrorMessage(
+              error,
+              "Unable to load customer sites."
+            )
           );
         }
       })
@@ -128,42 +166,52 @@ export default function JobForm({
   }, [organizationId, values.customer_id]);
 
   const selectedCustomer = useMemo(
-    () => customers.find((customer) => customer.id === values.customer_id),
-    [customers, values.customer_id],
+    () =>
+      customers.find(
+        (customer) => customer.id === values.customer_id
+      ),
+    [customers, values.customer_id]
   );
 
-  async function handleCustomerCreated(customer) {
+  function handleCustomerCreated(customer) {
     setCustomers((current) => [
       ...current.filter((item) => item.id !== customer.id),
       customer,
     ]);
+
     setValues((current) => ({
       ...current,
       customer_id: customer.id,
       customer_site_id: "",
     }));
+
     setSites([]);
+
     setFieldErrors((current) => ({
       ...current,
       customer_id: undefined,
       customer_site_id: undefined,
     }));
+
     setFormError("");
   }
 
-  async function handleSiteCreated(site) {
+  function handleSiteCreated(site) {
     setSites((current) => [
       ...current.filter((item) => item.id !== site.id),
       site,
     ]);
+
     setValues((current) => ({
       ...current,
       customer_site_id: site.id,
     }));
+
     setFieldErrors((current) => ({
       ...current,
       customer_site_id: undefined,
     }));
+
     setFormError("");
   }
 
@@ -173,18 +221,29 @@ export default function JobForm({
       customer_id: customerId,
       customer_site_id: "",
     }));
+
     setSites([]);
+
     setFieldErrors((current) => ({
       ...current,
       customer_id: undefined,
       customer_site_id: undefined,
     }));
+
     setFormError("");
   }
 
   function update(field, value) {
-    setValues((current) => ({ ...current, [field]: value }));
-    setFieldErrors((current) => ({ ...current, [field]: undefined }));
+    setValues((current) => ({
+      ...current,
+      [field]: value,
+    }));
+
+    setFieldErrors((current) => ({
+      ...current,
+      [field]: undefined,
+    }));
+
     setFormError("");
   }
 
@@ -201,29 +260,60 @@ export default function JobForm({
       errors.title = "Use 200 characters or fewer.";
     }
 
-    if (!isCreateMode && !values.work_order_number.trim()) {
+    if (
+      !isCreateMode &&
+      !values.work_order_number.trim()
+    ) {
       errors.work_order_number = "Job number cannot be blank.";
     }
 
-    if (
-      values.scheduled_start &&
-      values.scheduled_end &&
-      new Date(values.scheduled_end).getTime() <=
-        new Date(values.scheduled_start).getTime()
-    ) {
-      errors.scheduled_end = "Scheduled end must be after the start.";
+    const scheduledStart = parseJobScheduleFieldValue(
+      values.scheduled_start,
+      workspaceTimezone
+    );
+
+    const scheduledEnd = parseJobScheduleFieldValue(
+      values.scheduled_end,
+      workspaceTimezone
+    );
+
+    if (values.scheduled_start && !scheduledStart) {
+      errors.scheduled_start =
+        "Enter a valid date (DD/MM/YYYY) and time.";
     }
 
-    if (values.estimated_cost !== "" && Number(values.estimated_cost) < 0) {
-      errors.estimated_cost = "Estimated cost cannot be negative.";
+    if (values.scheduled_end && !scheduledEnd) {
+      errors.scheduled_end =
+        "Enter a valid date (DD/MM/YYYY) and time.";
+    }
+
+    if (
+      scheduledStart &&
+      scheduledEnd &&
+      scheduledEnd.epochMilliseconds <=
+        scheduledStart.epochMilliseconds
+    ) {
+      errors.scheduled_end =
+        "Scheduled end must be after the start.";
+    }
+
+    if (
+      values.estimated_cost !== "" &&
+      (!Number.isFinite(Number(values.estimated_cost)) ||
+        Number(values.estimated_cost) < 0)
+    ) {
+      errors.estimated_cost =
+        "Enter a valid non-negative estimated cost.";
     }
 
     if (
       !isCreateMode &&
       values.actual_cost !== "" &&
-      Number(values.actual_cost) < 0
+      (!Number.isFinite(Number(values.actual_cost)) ||
+        Number(values.actual_cost) < 0)
     ) {
-      errors.actual_cost = "Actual cost cannot be negative.";
+      errors.actual_cost =
+        "Enter a valid non-negative actual cost.";
     }
 
     setFieldErrors(errors);
@@ -237,10 +327,12 @@ export default function JobForm({
         customer_site_id: values.customer_site_id || null,
         title: values.title.trim(),
         description: optionalText(values.description),
-        job_type: optionalText(values.job_type),
         priority: values.priority,
         status: "draft",
-        scheduled_start: toApiDateTime(values.scheduled_start),
+        scheduled_start: toJobScheduleApiDateTime(
+          values.scheduled_start,
+          workspaceTimezone
+        ),
       };
     }
 
@@ -252,13 +344,26 @@ export default function JobForm({
       description: optionalText(values.description),
       job_type: optionalText(values.job_type),
       priority: values.priority,
-      scheduled_start: toApiDateTime(values.scheduled_start),
-      scheduled_end: toApiDateTime(values.scheduled_end),
+      scheduled_start: toJobScheduleApiDateTime(
+        values.scheduled_start,
+        workspaceTimezone
+      ),
+      scheduled_end: toJobScheduleApiDateTime(
+        values.scheduled_end,
+        workspaceTimezone
+      ),
       estimated_cost:
-        values.estimated_cost === "" ? null : values.estimated_cost,
-      actual_cost: values.actual_cost === "" ? null : values.actual_cost,
+        values.estimated_cost === ""
+          ? null
+          : values.estimated_cost,
+      actual_cost:
+        values.actual_cost === ""
+          ? null
+          : values.actual_cost,
       instructions: optionalText(values.instructions),
-      completion_notes: optionalText(values.completion_notes),
+      completion_notes: optionalText(
+        values.completion_notes
+      ),
     };
   }
 
@@ -274,7 +379,9 @@ export default function JobForm({
       await onSubmit(buildPayload());
     } catch (error) {
       setFieldErrors(getApiFieldErrors(error));
-      setFormError(getApiErrorMessage(error, "Unable to save this job."));
+      setFormError(
+        getApiErrorMessage(error, "Unable to save this job.")
+      );
     } finally {
       setSubmitting(false);
     }
@@ -286,13 +393,18 @@ export default function JobForm({
         label="Customer"
         required
         value={values.customer_id}
-        onChange={(event) => handleCustomerChange(event.target.value)}
-        error={!values.customer_id ? fieldErrors.customer_id : undefined}
+        onChange={(event) =>
+          handleCustomerChange(event.target.value)
+        }
+        error={fieldErrors.customer_id}
         disabled={loadingReferences}
       >
         <option value="">
-          {loadingReferences ? "Loading customers..." : "Choose customer"}
+          {loadingReferences
+            ? "Loading customers..."
+            : "Choose customer"}
         </option>
+
         {customers.map((customer) => (
           <option key={customer.id} value={customer.id}>
             {customer.name}
@@ -311,8 +423,11 @@ export default function JobForm({
           disabled={!values.customer_id || loadingSites}
         >
           <option value="">
-            {loadingSites ? "Loading sites..." : "No specific site"}
+            {loadingSites
+              ? "Loading sites..."
+              : "No specific site"}
           </option>
+
           {sites.map((site) => (
             <option key={site.id} value={site.id}>
               {site.name}
@@ -336,7 +451,9 @@ export default function JobForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {formError && <Alert variant="error">{formError}</Alert>}
+      {formError && (
+        <Alert variant="error">{formError}</Alert>
+      )}
 
       {isCreateMode ? (
         <>
@@ -375,40 +492,37 @@ export default function JobForm({
                 label="Job title"
                 required
                 value={values.title}
-                onChange={(event) => update("title", event.target.value)}
+                onChange={(event) =>
+                  update("title", event.target.value)
+                }
                 error={fieldErrors.title}
                 placeholder="Borehole drilling and pump installation"
                 maxLength={200}
               />
 
-              <TextField
-                label="Job type"
-                value={values.job_type}
-                onChange={(event) => update("job_type", event.target.value)}
-                error={fieldErrors.job_type}
-                placeholder="Borehole drilling"
-                maxLength={100}
-              />
-
               <SelectField
                 label="Priority"
                 value={values.priority}
-                onChange={(event) => update("priority", event.target.value)}
+                onChange={(event) =>
+                  update("priority", event.target.value)
+                }
                 error={fieldErrors.priority}
               >
                 {jobPriorityOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
+                  <option
+                    key={option.value}
+                    value={option.value}
+                  >
                     {option.label}
                   </option>
                 ))}
               </SelectField>
 
-              <TextField
+              <DateTimeField
                 label="Planned start"
-                type="datetime-local"
                 value={values.scheduled_start}
-                onChange={(event) =>
-                  update("scheduled_start", event.target.value)
+                onChange={(value) =>
+                  update("scheduled_start", value)
                 }
                 error={fieldErrors.scheduled_start}
               />
@@ -417,7 +531,9 @@ export default function JobForm({
                 className="md:col-span-2"
                 label="Description"
                 value={values.description}
-                onChange={(event) => update("description", event.target.value)}
+                onChange={(event) =>
+                  update("description", event.target.value)
+                }
                 error={fieldErrors.description}
                 placeholder="Optional job scope or field note"
                 rows={3}
@@ -454,7 +570,9 @@ export default function JobForm({
                 label="Job title"
                 required
                 value={values.title}
-                onChange={(event) => update("title", event.target.value)}
+                onChange={(event) =>
+                  update("title", event.target.value)
+                }
                 error={fieldErrors.title}
                 maxLength={200}
               />
@@ -482,7 +600,9 @@ export default function JobForm({
                 className="md:col-span-2"
                 label="Description"
                 value={values.description}
-                onChange={(event) => update("description", event.target.value)}
+                onChange={(event) =>
+                  update("description", event.target.value)
+                }
                 error={fieldErrors.description}
                 rows={4}
                 maxLength={10000}
@@ -499,32 +619,35 @@ export default function JobForm({
               <SelectField
                 label="Priority"
                 value={values.priority}
-                onChange={(event) => update("priority", event.target.value)}
+                onChange={(event) =>
+                  update("priority", event.target.value)
+                }
                 error={fieldErrors.priority}
               >
                 {jobPriorityOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
+                  <option
+                    key={option.value}
+                    value={option.value}
+                  >
                     {option.label}
                   </option>
                 ))}
               </SelectField>
 
-              <TextField
+              <DateTimeField
                 label="Scheduled start"
-                type="datetime-local"
                 value={values.scheduled_start}
-                onChange={(event) =>
-                  update("scheduled_start", event.target.value)
+                onChange={(value) =>
+                  update("scheduled_start", value)
                 }
                 error={fieldErrors.scheduled_start}
               />
 
-              <TextField
+              <DateTimeField
                 label="Scheduled end"
-                type="datetime-local"
                 value={values.scheduled_end}
-                onChange={(event) =>
-                  update("scheduled_end", event.target.value)
+                onChange={(value) =>
+                  update("scheduled_end", value)
                 }
                 error={fieldErrors.scheduled_end}
               />
@@ -533,7 +656,9 @@ export default function JobForm({
                 label="Estimated cost"
                 currencyCode={currencyCode}
                 value={values.estimated_cost}
-                onChange={(value) => update("estimated_cost", value)}
+                onChange={(value) =>
+                  update("estimated_cost", value)
+                }
                 error={fieldErrors.estimated_cost}
               />
 
@@ -541,7 +666,9 @@ export default function JobForm({
                 label="Actual cost"
                 currencyCode={currencyCode}
                 value={values.actual_cost}
-                onChange={(value) => update("actual_cost", value)}
+                onChange={(value) =>
+                  update("actual_cost", value)
+                }
                 error={fieldErrors.actual_cost}
               />
 
@@ -549,7 +676,9 @@ export default function JobForm({
                 className="md:col-span-2"
                 label="Field instructions"
                 value={values.instructions}
-                onChange={(event) => update("instructions", event.target.value)}
+                onChange={(event) =>
+                  update("instructions", event.target.value)
+                }
                 error={fieldErrors.instructions}
                 rows={4}
                 maxLength={10000}
@@ -573,7 +702,11 @@ export default function JobForm({
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
         <Link
-          to={initialJob ? `/jobs/${initialJob.id}` : "/jobs"}
+          to={
+            initialJob
+              ? `/jobs/${initialJob.id}`
+              : "/jobs"
+          }
           className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-sm font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white"
         >
           <ArrowLeft className="h-4 w-4" />

@@ -1,4 +1,5 @@
 import { apiRequest } from "../lib/api-client";
+import { buildWorkforceQuery } from "../utils/workforce-query";
 
 function buildQuery(parameters = {}) {
   const search = new URLSearchParams();
@@ -26,7 +27,7 @@ export function listWorkforceProfiles(
   { signal } = {},
 ) {
   return apiRequest(
-    workforcePath(organizationId, buildQuery(parameters)),
+    workforcePath(organizationId, buildWorkforceQuery(parameters)),
     { signal },
   );
 }
@@ -94,6 +95,13 @@ export function updateOrganizationMemberRole(
       method: "PATCH",
       body: { role_name: roleName },
     },
+  );
+}
+
+export function removeOrganizationMember(organizationId, membershipId) {
+  return apiRequest(
+    organizationPath(organizationId, `/members/${membershipId}`),
+    { method: "DELETE" },
   );
 }
 

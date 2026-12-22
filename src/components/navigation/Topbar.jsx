@@ -52,7 +52,7 @@ function getTitle(pathname) {
     "/customers": "Customers",
     "/teams": "Teams",
     "/equipment": "Equipment",
-    "/inventory": "Inventory",
+
     "/settings": "Settings",
   }[pathname] || "Novera";
 }

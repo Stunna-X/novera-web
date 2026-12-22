@@ -41,6 +41,12 @@ export function getJob(
   );
 }
 
+export function downloadJobReport(organizationId, jobId) {
+  return apiRequest(jobsPath(organizationId, `/${jobId}/report.pdf`), {
+    responseType: "blob",
+  });
+}
+
 export function updateJob(organizationId, jobId, payload) {
   return apiRequest(jobsPath(organizationId, `/${jobId}`), {
     method: "PATCH",
@@ -79,10 +85,33 @@ export function listJobActivities(
   );
 }
 
-export function assignWorkforceMember(organizationId, jobId, workforceProfileId) {
+export function assignWorkforceMember(
+  organizationId,
+  jobId,
+  workforceProfileId,
+  payload = {},
+) {
   return apiRequest(
     jobsPath(organizationId, `/${jobId}/workforce/${workforceProfileId}`),
-    { method: "POST" },
+    {
+      method: "POST",
+      body: payload,
+    },
+  );
+}
+
+export function updateWorkforceAssignment(
+  organizationId,
+  jobId,
+  workforceProfileId,
+  payload,
+) {
+  return apiRequest(
+    jobsPath(organizationId, `/${jobId}/workforce/${workforceProfileId}`),
+    {
+      method: "PUT",
+      body: payload,
+    },
   );
 }
 

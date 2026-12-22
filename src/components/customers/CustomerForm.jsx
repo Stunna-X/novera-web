@@ -23,7 +23,10 @@ function toFormValues(customer) {
   if (!customer) return emptyValues;
 
   return Object.fromEntries(
-    Object.keys(emptyValues).map((key) => [key, customer[key] ?? emptyValues[key]]),
+    Object.keys(emptyValues).map((key) => [
+      key,
+      customer[key] ?? emptyValues[key],
+    ]),
   );
 }
 
@@ -42,18 +45,31 @@ export default function CustomerForm({
   onSubmit,
   onCancel,
 }) {
-  const initialValues = useMemo(() => toFormValues(initialCustomer), [initialCustomer]);
+  const initialValues = useMemo(
+    () => toFormValues(initialCustomer),
+    [initialCustomer],
+  );
+
   const [values, setValues] = useState(initialValues);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
 
-  useEffect(() => setValues(initialValues), [initialValues]);
+  useEffect(() => {
+    setValues(initialValues);
+  }, [initialValues]);
 
   function update(field) {
     return (event) => {
-      setValues((current) => ({ ...current, [field]: event.target.value }));
-      setFieldErrors((current) => ({ ...current, [field]: undefined }));
+      setValues((current) => ({
+        ...current,
+        [field]: event.target.value,
+      }));
+
+      setFieldErrors((current) => ({
+        ...current,
+        [field]: undefined,
+      }));
     };
   }
 
@@ -157,7 +173,7 @@ export default function CustomerForm({
             Primary customer address
           </h2>
           <p className="mt-2 text-sm text-slate-500">
-            This is the customer account address. Individual operational sites are managed separately.
+            Record one address for the customer account. Operational sites are managed separately.
           </p>
         </div>
 
@@ -168,7 +184,7 @@ export default function CustomerForm({
             value={values.address_line_1}
             onChange={update("address_line_1")}
             error={fieldErrors.address_line_1}
-            placeholder="Street address"
+            placeholder="Street address, building, or location"
             maxLength={255}
           />
           <TextField

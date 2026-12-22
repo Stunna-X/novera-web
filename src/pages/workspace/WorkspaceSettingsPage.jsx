@@ -1,18 +1,24 @@
-﻿import { Building2, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Building2, CheckCircle2, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 
 import AccessDenied from "../../components/feedback/AccessDenied";
 import Alert from "../../components/ui/Alert";
 import Button from "../../components/ui/Button";
+import CountryField from "../../components/ui/CountryField";
 import TextField from "../../components/ui/TextField";
+import TimezoneField from "../../components/ui/TimezoneField";
 import useWorkspace from "../../hooks/useWorkspace";
 import { getApiErrorMessage, getApiFieldErrors } from "../../utils/api-errors";
 import {
   isPlaceholderWorkspaceName,
   validateWorkspaceName,
 } from "../../utils/workspace-name";
-
+import {
+  getBrowserTimezone,
+  getSuggestedTimezone,
+  isValidTimezone,
+} from "../../utils/timezone";
 export default function WorkspaceSettingsPage() {
   const {
     activeOrganization,
@@ -42,12 +48,19 @@ export default function WorkspaceSettingsPage() {
         ? ""
         : activeOrganization.country || "",
     );
+    const savedTimezone = activeOrganization.timezone;
+    const timezoneIsSaved =
+      typeof savedTimezone === "string" &&
+      isValidTimezone(savedTimezone) &&
+      !isPlaceholderWorkspaceName(savedTimezone);
+
     setTimezone(
-      isPlaceholderWorkspaceName(activeOrganization.timezone)
-        ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-        : activeOrganization.timezone ||
-            Intl.DateTimeFormat().resolvedOptions().timeZone ||
-            "UTC",
+      timezoneIsSaved
+        ? savedTimezone
+        : getSuggestedTimezone(
+            activeOrganization.country,
+            getBrowserTimezone(),
+          ),
     );
   }, [activeOrganization]);
 
@@ -59,11 +72,13 @@ export default function WorkspaceSettingsPage() {
     );
   }
 
-  if (!hasPermission("organizations.update")) {
+  const canUpdateWorkspace = hasPermission("organizations.update");
+
+  if (!canUpdateWorkspace) {
     return (
       <AccessDenied
         title="Workspace settings are restricted"
-        description="You need the organizations.update permission to rename or configure this workspace."
+        description="You need permission to manage workspace settings or view organization members."
       />
     );
   }
@@ -71,8 +86,16 @@ export default function WorkspaceSettingsPage() {
   async function handleSubmit(event) {
     event.preventDefault();
     const nameError = validateWorkspaceName(name);
-    if (nameError) {
-      setFieldErrors({ name: nameError });
+    const timezoneError = isValidTimezone(timezone)
+      ? ""
+      : "Enter a valid IANA timezone identifier.";
+
+    const nextFieldErrors = {};
+    if (nameError) nextFieldErrors.name = nameError;
+    if (timezoneError) nextFieldErrors.timezone = timezoneError;
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
       return;
     }
 
@@ -122,6 +145,7 @@ export default function WorkspaceSettingsPage() {
         </Alert>
       )}
 
+      {canUpdateWorkspace && (
       <section className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/60">
         <div className="border-b border-slate-800 p-6 sm:p-8">
           <span className="grid h-12 w-12 place-items-center rounded-2xl border border-emerald-400/20 bg-emerald-400/10 text-emerald-200">
@@ -162,29 +186,38 @@ export default function WorkspaceSettingsPage() {
           />
 
           <div className="grid gap-5 sm:grid-cols-2">
-            <TextField
+            <CountryField
               label="Country"
               value={country}
               onChange={(event) => {
-                setCountry(event.target.value);
+                const nextCountry = event.target.value;
+                setCountry(nextCountry);
+                setTimezone(
+                  nextCountry
+                    ? getSuggestedTimezone(nextCountry, getBrowserTimezone())
+                    : "",
+                );
                 setSaved(false);
+                setFieldErrors((current) => ({
+                  ...current,
+                  country: "",
+                  timezone: "",
+                }));
               }}
               error={fieldErrors.country}
-              placeholder="Nigeria"
-              autoComplete="country-name"
-              maxLength={100}
+              hint="Select the country where your team primarily operates."
             />
-            <TextField
-              label="Timezone"
-              required
+            <TimezoneField
               value={timezone}
               onChange={(event) => {
                 setTimezone(event.target.value);
                 setSaved(false);
+                setFieldErrors((current) => ({
+                  ...current,
+                  timezone: "",
+                }));
               }}
               error={fieldErrors.timezone}
-              placeholder="Africa/Lagos"
-              maxLength={100}
             />
           </div>
 
@@ -195,8 +228,8 @@ export default function WorkspaceSettingsPage() {
           </div>
         </form>
       </section>
+      )}
     </div>
   );
 }
-
 

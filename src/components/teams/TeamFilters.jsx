@@ -1,5 +1,7 @@
 import { RotateCcw, Search } from "lucide-react";
 
+import { updateTeamFilters } from "../../utils/team-utils";
+
 export default function TeamFilters({ filters, onChange, onReset }) {
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/55 p-4">
@@ -14,9 +16,9 @@ export default function TeamFilters({ filters, onChange, onReset }) {
               type="search"
               value={filters.search}
               onChange={(event) =>
-                onChange({ ...filters, search: event.target.value })
+                onChange(updateTeamFilters(filters, "search", event.target.value))
               }
-              placeholder="Name, email, role, job title, or employee code"
+              placeholder="Search by name or job title"
               className="h-11 w-full rounded-xl border border-slate-700/80 bg-slate-950/60 pl-10 pr-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-400/70 focus:ring-4 focus:ring-emerald-400/10"
             />
           </span>
@@ -29,7 +31,7 @@ export default function TeamFilters({ filters, onChange, onReset }) {
           <select
             value={filters.status}
             onChange={(event) =>
-              onChange({ ...filters, status: event.target.value })
+              onChange(updateTeamFilters(filters, "status", event.target.value))
             }
             className="h-11 w-full rounded-xl border border-slate-700/80 bg-slate-950/60 px-3 text-sm text-white outline-none transition focus:border-emerald-400/70 focus:ring-4 focus:ring-emerald-400/10"
           >
@@ -46,7 +48,7 @@ export default function TeamFilters({ filters, onChange, onReset }) {
             type="checkbox"
             checked={filters.availableOnly}
             onChange={(event) =>
-              onChange({ ...filters, availableOnly: event.target.checked })
+              onChange(updateTeamFilters(filters, "availableOnly", event.target.checked))
             }
             className="h-4 w-4 accent-emerald-400"
           />
@@ -59,7 +61,7 @@ export default function TeamFilters({ filters, onChange, onReset }) {
               type="checkbox"
               checked={filters.includeInactive}
               onChange={(event) =>
-                onChange({ ...filters, includeInactive: event.target.checked })
+                onChange(updateTeamFilters(filters, "includeInactive", event.target.checked))
               }
               className="h-4 w-4 accent-emerald-400"
             />
